@@ -2,9 +2,36 @@
 
 ROMGarden is an offline, single-player Windows x64 app for GB, GBC, GBA and Nintendo DS games. The Qt library manages games, patches, backups and the Recycle Bin. The independent SDL3 Player uses mGBA and melonDS DS. See the [architecture and roadmap](ARCHITECTURE.md).
 
-## Nintendo DS preview
+## Nintendo 3DS local preview
 
-The v1.2.0 development build expands Nintendo DS support through melonDS DS 1.4.0. For the last published build, use the [v1.1.0 release](https://github.com/LeafStardust/ROMGarden/releases/tag/v1.1.0).
+The v1.3.0 development branch has a separate Windows x64 preview for testing
+[Azahar 2127.1.1](https://github.com/azahar-emu/azahar/releases/tag/2127.1.1).
+Regular ROMGarden downloads still support GB, GBC, GBA and DS only.
+The preview is for local evaluation. Keep it separate from existing games and progress.
+
+After configuring the build as described below, choose an unused three-digit number.
+
+```powershell
+cmake --build build --config Release --target azahar_probe
+powershell -NoProfile -File tests/azahar.ps1 -Number 004
+```
+
+The script verifies the pinned core download and runs a generated silent homebrew
+loop for 30 frames before creating a numbered preview under Builds. Open
+**ROMGarden.3DS.exe** and select local .3dsx homebrew or a decrypted .cci or
+.3ds cartridge image. Only homebrew startup has been tested. Try a base game
+first. Mod folders and ZIP archives cannot be opened by the preview.
+
+Use I/J/K/L or the left stick for the Circle Pad, arrows for the D-pad,
+Z/X/C/V for A/B/X/Y, A/S for L/R, Enter for Start and Backspace for Select.
+Click the lower screen for touch. Esc closes the preview. It uses software
+rendering and a separate local profile folder. Audio, controls, game compatibility,
+save persistence and offline operation still need full playtesting. There is no
+library integration, settings overlay, profile switching or save state UI yet.
+
+## Nintendo DS
+
+The [v1.2.0 release](https://github.com/LeafStardust/ROMGarden/releases/tag/v1.2.0) expands Nintendo DS support through melonDS DS 1.4.0.
 
 The standard build includes `Cores/melondsds_libretro.dll`. No preview flag is needed. If you used the earlier SkyEmu prototype, keep that folder intact. Its states are incompatible and native save sizes may differ. Use a separate copy for testing and verify Continue before relying on a new profile.
 
@@ -16,9 +43,9 @@ Hold **F3** to simulate blowing into the DS microphone. The Player never opens a
 
 The core uses replacement BIOS code and cartridge-specific save sizes. Save in-game before closing. DS games accept IPS, BPS and UPS patches through the library. IPS has a 24-bit offset limit. DSi and multiplayer remain unavailable. Compatibility and fast-forward performance vary by game and computer.
 
-## Try the v1.2.0 candidate
+## Download v1.2.0
 
-Download **ROMGarden-Windows-x64** from a successful [Windows workflow](https://github.com/LeafStardust/ROMGarden/actions/workflows/windows.yml) on `version/v1.2.0`. Extract the Actions download to find **ROMGarden-v1.2.0-Windows-x64.zip** and its SHA-256 file. Extract that inner ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games.
+Download [ROMGarden-v1.2.0-Windows-x64.zip](https://github.com/LeafStardust/ROMGarden/releases/download/v1.2.0/ROMGarden-v1.2.0-Windows-x64.zip), extract it to a writable folder and open **ROMGarden.exe**. Supply your own games.
 
 The launcher requires the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If Windows reports a missing MSVCP140 or VCRUNTIME140 DLL, install the [official x64 package](https://aka.ms/vc14/vc_redist.x64.exe) once. ROMGarden itself runs offline. Keep the license and source folders with the download.
 

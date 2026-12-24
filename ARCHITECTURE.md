@@ -155,6 +155,15 @@ From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Play
 | v1.0.0 | Publish a stable portable Windows x64 build. |
 | v1.1.0 | Offline Nintendo DS gameplay with the melonDS DS 1.4.0 Libretro core. |
 | v1.2.0 | Per-game DS layouts, screen swap, simulated microphone, Action Replay and patch support. |
+| v1.3.0 | Evaluate offline Nintendo 3DS playback. The first local preview uses Azahar via Libretro. |
+
+The 3DS probe is excluded from normal builds and packaging. Its adapter passes
+a full path to the core and uses software XRGB8888 frames with the top screen
+above the centered bottom screen. Azahar writes a filesystem under a separate
+profile directory. Do not use the cartridge RAM save path for these files.
+Before integration, verify persistent saves, offline behavior, controller and
+touch input, audio, rendering performance and source redistribution. Evaluate
+mod overlays only after confirming that the corresponding base game works.
 
 In v1.2.0 the core and screenshots retain the native stacked frame. SDL draws separate source rectangles and maps mouse input back to the lower screen. Controller coordinates stay in native space. Each game's data directory holds screens.json across profiles and managed updates. The Player uses melonDS's built-in blow simulation and submits each Action Replay group as one program. The library raises the ROM patch limit to 512 MiB only for DS.
 
