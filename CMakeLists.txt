@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-ROMGarden-Noncommercial-1.0
 cmake_minimum_required(VERSION 3.24)
-project(ROMGarden VERSION 1.2.0 LANGUAGES C CXX)
+project(ROMGarden VERSION 1.3.0 LANGUAGES C CXX)
 configure_file(assets/version.rc.in version.rcinc @ONLY)
 enable_language(RC)
 include(FetchContent)
@@ -65,6 +65,15 @@ install(FILES "${json_SOURCE_DIR}/LICENSE.MIT" DESTINATION PlayerSource/vendor/n
 install(FILES "${mgba_SOURCE_DIR}/src/platform/libretro/libretro.h" THIRD_PARTY.md DESTINATION Licenses)
 
 enable_testing()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/azahar.cpp")
+  add_executable(azahar_probe EXCLUDE_FROM_ALL tests/azahar.cpp src/player/core.cpp)
+  target_compile_features(azahar_probe PRIVATE cxx_std_20)
+  target_compile_definitions(azahar_probe PRIVATE ROMGARDEN_AZAHAR_PROBE)
+  target_include_directories(azahar_probe PRIVATE src/player "${mgba_SOURCE_DIR}/src/platform/libretro" "${sdl_SOURCE_DIR}/include")
+  target_link_libraries(azahar_probe PRIVATE "${sdl_bin}/SDL3.lib" comdlg32)
+  add_custom_command(TARGET azahar_probe POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sdl_bin}/SDL3.dll" "$<TARGET_FILE_DIR:azahar_probe>")
+endif()
 add_executable(storage_tests tests/storage.cpp src/player/core.cpp src/player/save.cpp)
 target_compile_features(storage_tests PRIVATE cxx_std_20)
 target_include_directories(storage_tests PRIVATE src/player "${json_SOURCE_DIR}/single_include"

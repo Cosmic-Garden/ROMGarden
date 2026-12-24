@@ -32,6 +32,33 @@ retro_pixel_format format = RETRO_PIXEL_FORMAT_UNKNOWN;
 void RETRO_CALLCONV quietLog(retro_log_level, const char*, ...) {}
 
 bool environment(unsigned cmd, void* data) {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    switch (cmd) {
+    case RETRO_ENVIRONMENT_SHUTDOWN:
+        output->shutdown = true;
+        return true;
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        *static_cast<const char**>(data) = systemDir.c_str();
+        return true;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        format = *static_cast<retro_pixel_format*>(data);
+        return format == RETRO_PIXEL_FORMAT_XRGB8888;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        static_cast<retro_log_callback*>(data)->log = quietLog;
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        auto var = static_cast<retro_variable*>(data);
+        auto it = options.find(var->key);
+        var->value = it == options.end() ? nullptr : it->second.c_str();
+        return var->value != nullptr;
+    }
+    case 74: // RETRO_ENVIRONMENT_GET_JIT_CAPABLE is missing from the pinned mGBA header.
+        *static_cast<bool*>(data) = true;
+        return true;
+    case RETRO_ENVIRONMENT_SET_GEOMETRY: return true;
+    }
+#endif
     if (output->ds) switch (cmd) {
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
@@ -80,7 +107,12 @@ bool environment(unsigned cmd, void* data) {
 
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port || index) return 0;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    if (device == RETRO_DEVICE_ANALOG && id < 2) return output->circle[id];
+    if (device == RETRO_DEVICE_POINTER) {
+#else
     if (device == RETRO_DEVICE_POINTER && output->ds) {
+#endif
         if (id == RETRO_DEVICE_ID_POINTER_X) return output->penX;
         if (id == RETRO_DEVICE_ID_POINTER_Y) return output->penY;
         return id == RETRO_DEVICE_ID_POINTER_PRESSED && output->penDown;
@@ -139,6 +171,14 @@ struct Core::Api {
 };
 
 Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    auto folder = dll.parent_path() / "profile";
+    std::filesystem::create_directories(folder);
+    auto name = folder.generic_u8string();
+    systemDir.assign(name.begin(),name.end());
+    options = {{"citra_graphics_api","Software"},{"citra_input_type","none"},
+               {"citra_use_libretro_save_path","LibRetro Default"}};
+#endif
     host.ds = dll.filename() == L"melondsds_libretro.dll";
     if (host.ds) {
         const auto dir = dll.parent_path().parent_path() / "Data" / "melon-system";
@@ -186,6 +226,19 @@ Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
     api->set_input_state(input);
     api->init();
 }
+
+#ifdef ROMGARDEN_AZAHAR_PROBE
+Timing Core::load3ds(const std::filesystem::path& path) {
+    auto file = path.generic_u8string();
+    retro_game_info game{reinterpret_cast<const char*>(file.c_str()),nullptr,0,nullptr};
+    loaded = api->load_game(&game);
+    if (!loaded || format != RETRO_PIXEL_FORMAT_XRGB8888)
+        throw std::runtime_error("Azahar could not start the 3DS fixture in software mode");
+    retro_system_av_info info{};
+    api->get_system_av_info(&info);
+    return {info.timing.fps,info.timing.sample_rate};
+}
+#endif
 
 Timing Core::load(std::span<const char> rom) {
     retro_game_info game{output->ds ? "game.nds" : nullptr, rom.data(), rom.size(), ""};

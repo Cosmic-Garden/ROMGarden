@@ -8,6 +8,10 @@
 enum Button { B, Select, Start, Up, Down, Left, Right, A, L, R, Count, DsX = Count, DsY, DsCount };
 
 struct Host {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    int16_t circle[2]{};
+    bool shutdown{};
+#endif
     bool pressed[DsCount]{};
     bool ds{}, penDown{}, microphone{};
     int16_t penX{}, penY{};
@@ -24,6 +28,9 @@ public:
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
     Timing load(std::span<const char> rom);
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    Timing load3ds(const std::filesystem::path& path);
+#endif
     void run();
     void setCheats(const std::vector<std::string>& lines);
     std::span<char> saveRam();
