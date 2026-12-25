@@ -81,6 +81,25 @@ void exercise(const fs::path& file) {
     p.open("ROMGarden test", {60, 48000}, true);
     EXPECT(p.settings.startupHints);
     EXPECT(p.settings.toggleSpeed && p.settings.speedLabel() == "3x");
+    for (int steps : {0,3,6,15,16}) {
+        p.settings.speedSteps = steps;
+        check(SDL_RenderClear(p.renderer));
+        p.drawSpeedIndicator();
+        SDL_Rect area{0,0,32,14};
+        auto badge = SDL_RenderReadPixels(p.renderer,&area);
+        EXPECT(badge);
+        int ink = 0;
+        for (int y=0; y<area.h; ++y) for (int x=0; x<area.w; ++x) {
+            Uint8 r,g,b,a;
+            check(SDL_ReadSurfacePixel(badge,x,y,&r,&g,&b,&a));
+            bool inside = x>=3 && x<(steps%2 ? 29 : 23) && y>=3 && y<12;
+            EXPECT((g != 0) == inside);
+            if (g == 224 && x>=14) ++ink;
+        }
+        EXPECT(ink > 0);
+        SDL_DestroySurface(badge);
+    }
+    p.settings.speedSteps = 6;
     p.hint.started = 100;
     EXPECT(p.hint.opacity(3500) == 1.f);
     EXPECT(p.hint.opacity(3800) == 0.5f);
