@@ -41,6 +41,8 @@ Catalog::Catalog(const QString& path) : root(path),
     root.mkpath("Library");
     root.mkpath("Data");
     root.mkpath("Config");
+    const int saved = read(root.filePath("Config/library.json")).object()["sort"].toInt();
+    if (saved >= 0 && saved <= 2) order = saved;
     db.setDatabaseName(root.filePath("Data/library.db"));
     rebuild();
 }
@@ -69,16 +71,16 @@ bool Catalog::scan() {
     q.finish();
     if (!db.transaction() || !q.exec("DROP TABLE IF EXISTS games") ||
         !q.exec("CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT,search TEXT,platform TEXT,"
-                "cover TEXT,played INTEGER,favourite INTEGER,source TEXT,available INTEGER)")) return false;
+                "cover TEXT,played INTEGER,favourite INTEGER,source TEXT,available INTEGER,added INTEGER)")) return false;
 
     QHash<QString,QString> files, keys, iconPaths;
     QSet<QString> stars, ids;
     auto prefs = read(root.filePath("Config/favourites.json"));
     for (auto id : prefs.array()) stars.insert(id.toString());
     int skipped = 0;
-    if (!q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,?,?,?)")) return false;
+    if (!q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,?,?,?,?)")) return false;
     auto add = [&](QString id, QString title, QString type, QString art, qint64 played,
-                   QString source, bool available) {
+                   QString source, bool available, QDateTime added) {
         if (id.isEmpty() || ids.contains(id) || title.isEmpty() || type.isEmpty()) {
             ++skipped;
             return true;
@@ -93,6 +95,7 @@ bool Catalog::scan() {
         q.bindValue(6,int(stars.contains(id)));
         q.bindValue(7,source);
         q.bindValue(8,int(available));
+        q.bindValue(9,added.isValid() ? added.toMSecsSinceEpoch() : 0);
         return q.exec();
     };
     QDir library(root.filePath("Library"));
@@ -143,7 +146,7 @@ bool Catalog::scan() {
         }
         if (!add("game:" + id, game["title"].toString().trimmed(),
                  platform(QFileInfo(rom)), art.isEmpty() ? QString{} : root.relativeFilePath(art),
-                 stamp.isValid() ? stamp.toMSecsSinceEpoch() : 0, source, !file.isEmpty()))
+                 stamp.isValid() ? stamp.toMSecsSinceEpoch() : 0, source, !file.isEmpty(), QFileInfo(dir.absolutePath()).birthTime()))
             return false;
     }
     // Direct Player files are discovered in place. Content keys match the Player's save folders.
@@ -170,7 +173,7 @@ bool Catalog::scan() {
             }
         }
         if (!add("file:" + file.fileName(), file.completeBaseName(), type, art,
-                 active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0, "Local file", true))
+                 active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0, "Local file", true, file.birthTime()))
             return false;
     }
     if (!db.commit()) return false;
@@ -197,13 +200,14 @@ bool Catalog::addImported(const library::Entry& entry) {
     const auto cover = localFile(entry.dir,entry.meta["cover"].toString());
     const QFileInfo active(entry.dataPath()+"/active.json");
     QSqlQuery q(db);
-    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,0,'Managed',1)");
+    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,0,'Managed',1,?)");
     q.addBindValue(id);
     q.addBindValue(title);
     q.addBindValue(folded(title));
     q.addBindValue(platform(QFileInfo(file)));
     q.addBindValue(cover.isEmpty() ? QString{} : root.relativeFilePath(cover));
     q.addBindValue(active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0);
+    q.addBindValue(QFileInfo(entry.dir.absolutePath()).birthTime().toMSecsSinceEpoch());
     if (!q.exec()) return false;
     paths.insert(id,file);
     hashes.insert(id,entry.meta["sha256"].toString());
@@ -223,6 +227,16 @@ bool Catalog::rebuild() {
     return success;
 }
 
+void Catalog::setSortOrder(int value) {
+    if (value < 0 || value > 2 || value == order) return;
+    order = value;
+    QSaveFile file(root.filePath("Config/library.json"));
+    const auto data = QJsonDocument(QJsonObject{{"sort",order}}).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        message = "Cannot save sort order. Check Config.";
+    refresh();
+}
+
 void Catalog::filter(QString text, QString platform, int tab) {
     queryText = folded(text.trimmed());
     system = platform;
@@ -234,13 +248,15 @@ void Catalog::refresh() {
     results.clear();
     QSqlQuery q(db);
     q.prepare("SELECT id,title,platform,cover,played,favourite,source,available FROM games "
-              "WHERE instr(search,?) AND (?='' OR platform=?) AND (?!=1 OR favourite) AND (?!=2 OR played>0) "
-              "ORDER BY CASE WHEN ?=2 THEN played END DESC, search,id");
+              "WHERE instr(search,?) AND (?='' OR platform=?) AND (?!=1 OR favourite) "
+              "ORDER BY CASE WHEN ?=0 THEN max(played,added) END DESC, CASE WHEN ?=2 THEN search END DESC, search,id");
     q.addBindValue(queryText.isEmpty() ? QStringLiteral("") : queryText);
     auto type = system.isEmpty() ? QStringLiteral("") : system;
     q.addBindValue(type);
     q.addBindValue(type);
-    for (int i=0; i<3; ++i) q.addBindValue(section);
+    q.addBindValue(section);
+    q.addBindValue(order);
+    q.addBindValue(order);
     if (q.exec()) while (q.next()) {
         auto art = q.value(3).toString();
         auto played = q.value(4).toLongLong();

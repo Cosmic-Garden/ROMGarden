@@ -14,7 +14,27 @@ Rectangle {
     property bool list: false
     property bool platformOpen: false
     property int highlighted: 0
-    function openPlatforms() { highlighted = platform; platformOpen = true }
+    property int sortOrder: catalog.sortOrder()
+    property bool sorting: false
+    readonly property var orders: ["Recently played", "Title A–Z", "Title Z–A"]
+    readonly property var choices: sorting ? orders : systems
+    function menuLabel(sort, i) {
+        if (width < 950) return sort ? ["Recent", "A–Z", "Z–A"][i] : (i ? systems[i] : "All")
+        return sort ? orders[i] : systems[i]
+    }
+    function openPlatforms(sort = false) {
+        sorting = sort
+        highlighted = sort ? sortOrder : platform
+        platformOpen = true
+    }
+    function applyChoice(i) {
+        if (!sorting) { selectPlatform(i); return }
+        platformOpen = false
+        sortOrder = i
+        catalog.setSortOrder(i)
+        grid.currentIndex = grid.count ? 0 : -1
+        grid.positionViewAtBeginning()
+    }
     function selectPlatform(i) { platformOpen = false; platform = i; update() }
     property bool details: false
     property bool artwork: false
@@ -106,10 +126,11 @@ Rectangle {
         }
         if (platformOpen) {
             switch (event.key) {
-            case Qt.Key_PageUp: case Qt.Key_Up: highlighted = (highlighted+systems.length-1)%systems.length; break
-            case Qt.Key_PageDown: case Qt.Key_Down: highlighted = (highlighted+1)%systems.length; break
-            case Qt.Key_Return: case Qt.Key_Enter: selectPlatform(highlighted); break
-            case Qt.Key_Escape: case Qt.Key_P: platformOpen = false; break
+            case Qt.Key_PageUp: case Qt.Key_Up: highlighted = (highlighted+choices.length-1)%choices.length; break
+            case Qt.Key_PageDown: case Qt.Key_Down: highlighted = (highlighted+1)%choices.length; break
+            case Qt.Key_Return: case Qt.Key_Enter: applyChoice(highlighted); break
+            case Qt.Key_Left: case Qt.Key_Right: openPlatforms(!sorting); break
+            case Qt.Key_Escape: case Qt.Key_T: case Qt.Key_P: platformOpen = false; break
             }
             event.accepted = true
             return
@@ -145,8 +166,9 @@ Rectangle {
         case Qt.Key_B: bin.open(); break
         case Qt.Key_V: list = !list; break
         case Qt.Key_F5: rebuild(); break
-        case Qt.Key_Q: choose((section+2)%3); break
-        case Qt.Key_E: choose((section+1)%3); break
+        case Qt.Key_Q:
+        case Qt.Key_E: choose(1 - section); break
+        case Qt.Key_T: openPlatforms(true); break
         case Qt.Key_P: openPlatforms(); break
         case Qt.Key_PageUp: selectPlatform((platform+systems.length-1)%systems.length); break
         case Qt.Key_PageDown: selectPlatform((platform+1)%systems.length); break
@@ -436,7 +458,7 @@ Rectangle {
     Row {
         x: 32; y: 112; spacing: 8
         Repeater {
-            model: ["All games", "Favourites", "Recently played"]
+            model: ["All games", "Favourites"]
             Button {
                 required property int index
                 required property string modelData
@@ -447,16 +469,30 @@ Rectangle {
     }
     Row {
         id: tools
+        readonly property int dropdownWidth: root.width < 950 ? 100 : 172
         anchors.right: parent.right; anchors.rightMargin: 32; y: 112; spacing: 6; z: 1
+        Button {
+            id: sortButton
+            PadHint { symbol: "R2"; visible: root.controller && root.hasTouchpad }
+            width: tools.dropdownWidth
+            tip: "Sort by last play or import, or by title"; shortcut: "T"
+            caption: root.menuLabel(true, root.sortOrder) + "     "
+            selected: root.platformOpen && root.sorting
+            Label {
+                anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                text: sortButton.selected ? "▴" : "▾"; color: root.mint
+            }
+            onClicked: root.openPlatforms(true)
+        }
         Button {
             id: platformButton
             PadHint { symbol: "Square" }
             tip: "Filter by platform"; shortcut: "P"
-            width: 158; caption: root.systems[root.platform] + "     "
-            selected: root.platformOpen || root.platform !== 0
+            width: tools.dropdownWidth; caption: root.menuLabel(false, root.platform) + "     "
+            selected: (root.platformOpen && !root.sorting) || root.platform !== 0
             Label {
                 anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                text: root.platformOpen ? "▴" : "▾"; color: root.mint
+                text: root.platformOpen && !root.sorting ? "▴" : "▾"; color: root.mint
             }
             onClicked: root.openPlatforms()
         }
@@ -475,25 +511,25 @@ Rectangle {
         visible: root.platformOpen; anchors.fill: parent; z: 4
         MouseArea { anchors.fill: parent; onClicked: root.platformOpen = false }
         Rectangle {
-            x: tools.x+platformButton.x; y: tools.y+42; width: 158; height: options.height+12
+            x: tools.x+(root.sorting ? sortButton.x : platformButton.x); y: tools.y+42; width: tools.dropdownWidth; height: options.height+12
             radius: 10; color: "#1b2533"; border.color: "#40516a"
             Column {
                 id: options
-                x: 6; y: 6
+                x: 6; y: 6; width: parent.width-12
                 Repeater {
-                    model: root.systems
+                    model: root.choices
                     Rectangle {
                         id: option
                         required property int index
                         required property string modelData
-                        width: 146; height: 36; radius: 6
+                        width: options.width; height: 36; radius: 6
                         color: root.highlighted === index ? "#30465a" : "transparent"
-                        Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: option.modelData }
-                        Label { x: 120; anchors.verticalCenter: parent.verticalCenter; text: "✓"; color: root.mint; visible: root.platform === option.index }
+                        Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: root.menuLabel(root.sorting, option.index) }
+                        Label { anchors.right: parent.right; anchors.rightMargin: 7; anchors.verticalCenter: parent.verticalCenter; text: "✓"; color: root.mint; visible: (root.sorting ? root.sortOrder : root.platform) === option.index }
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onPositionChanged: if (!root.controller) root.highlighted = option.index
-                            onClicked: root.selectPlatform(option.index)
+                            onClicked: root.applyChoice(option.index)
                         }
                     }
                 }
@@ -604,7 +640,7 @@ Rectangle {
         Label {
             anchors.centerIn: parent; visible: !grid.count
             text: search.text || root.platform ? "No matching games" : root.section === 1 ? "Star a game to add it here" :
-                root.section === 2 ? "No recent games" : "Choose Import or drop a ROM, patch or folder here."
+                "Choose Import or drop a ROM, patch or folder here."
             color: root.quiet
         }
     }
@@ -615,7 +651,8 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 32; y: parent.height-48
         spacing: 26
         Row {
-            visible: root.platformOpen; spacing: 26
+            visible: root.platformOpen; spacing: 18
+            Prompt { keys: "← →"; pad: "horizontal"; action: root.sorting ? "Platform" : "Sort" }
             Prompt { keys: "↑ ↓"; pad: "vertical"; action: "Choose" }
             Prompt { keys: "Enter"; pad: "Cross"; action: "Apply" }
             Prompt { keys: "Esc"; pad: "Circle"; action: "Cancel" }

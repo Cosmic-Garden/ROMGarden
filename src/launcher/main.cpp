@@ -81,6 +81,7 @@ public:
         int y = SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFTY);
         int key = 0;
         if (SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > (held ? 8000 : 16000)) key = Qt::Key_I;
+        else if (touch && SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > (held ? 8000 : 16000)) key = Qt::Key_T;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -20000) key = Qt::Key_Left;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > 20000) key = Qt::Key_Right;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_UP) || y < -20000) key = Qt::Key_Up;
@@ -211,6 +212,16 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        // The artwork checks below target the alphabetically first fixture.
+        key(Qt::Key_P);
+        key(Qt::Key_Left);
+        ok &= view.rootObject()->property("sorting").toBool();
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        ok &= catalog.sortOrder() == 1;
+        key(Qt::Key_T);
+        ok &= view.rootObject()->property("platformOpen").toBool();
+        key(Qt::Key_Escape);
         for (int size : {16, 32, 256})
             ok &= app.windowIcon().availableSizes().contains(QSize(size, size));
         key(Qt::Key_I);
@@ -351,6 +362,15 @@ int main(int argc, char** argv) {
         auto joystick = SDL_GetGamepadJoystick(pad);
         auto sample = [&] { SDL_UpdateGamepads(); controller.dispatch(view, pad); };
         sample();
+        for (auto shoulder : {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}) {
+            for (int expected : {1, 0}) {
+                SDL_SetJoystickVirtualButton(joystick, shoulder, true);
+                sample();
+                ok &= view.rootObject()->property("section").toInt() == expected;
+                SDL_SetJoystickVirtualButton(joystick, shoulder, false);
+                sample();
+            }
+        }
         for (auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) {
             SDL_SetJoystickVirtualAxis(joystick,axis,32767);
             sample();
@@ -359,6 +379,12 @@ int main(int argc, char** argv) {
                 key(Qt::Key_Escape);
                 sample();
                 ok &= !view.rootObject()->property("importing").toBool();
+            } else if (SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
+                ok &= view.rootObject()->property("platformOpen").toBool();
+                ok &= view.rootObject()->property("sorting").toBool();
+                sample();
+                ok &= view.rootObject()->property("platformOpen").toBool();
+                key(Qt::Key_Escape);
             }
             SDL_SetJoystickVirtualAxis(joystick,axis,-32768);
             sample();

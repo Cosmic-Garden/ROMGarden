@@ -33,6 +33,16 @@ int main(int argc, char** argv) {
         library.rebuild();
         CHECK(library.games().size() == 3);
         CHECK(library.status().contains("2 skipped"));
+        CHECK(library.sortOrder() == 0);
+        CHECK(write("Library/B/game.json",R"({"id":"2","title":"Orchard","rom":"test.gb","lastPlayed":"2099-01-01T00:00:00Z"})"));
+        CHECK(library.rebuild());
+        CHECK(library.games().first().toMap()["id"] == "game:2");
+        CHECK(write("Library/B/game.json",R"({"id":"2","title":"Orchard","rom":"test.gb","cover":"../../outside.png"})"));
+        CHECK(library.rebuild());
+        library.setSortOrder(1);
+        CHECK(library.games().first().toMap()["title"] == "Orchard");
+        library.setSortOrder(2);
+        CHECK(library.games().first().toMap()["title"] == "Wild%flower");
         library.filter("ORCHARD", "GBA", 0);
         CHECK(library.games().size() == 1);
         auto item = library.games().first().toMap();
@@ -40,8 +50,8 @@ int main(int argc, char** argv) {
         library.favourite(item["id"].toString());
         library.filter("", "", 1);
         CHECK(library.games().size() == 1);
-        library.filter("", "", 2);
-        CHECK(library.games().size() == 1);
+        library.filter("", "", 0);
+        CHECK(library.games().size() == 3);
         library.filter("", "GB", 0);
         CHECK(library.games().size() == 1);
         item = library.games().first().toMap();
@@ -57,6 +67,7 @@ int main(int argc, char** argv) {
     CHECK(root.rename("Library/A","Library/Renamed"));
     CHECK(write("Data/library.db","corrupt index"));
     Catalog restored(dir.path());
+    CHECK(restored.sortOrder() == 2);
     restored.filter("", "", 1);
     CHECK(restored.games().size() == 1);
     CHECK(restored.games().first().toMap()["title"] == "Orchard");

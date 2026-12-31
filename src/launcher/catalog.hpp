@@ -14,6 +14,8 @@ public:
     ~Catalog() override;
     QVariantList games() const { return results; }
     QString status() const { return message; }
+    Q_INVOKABLE int sortOrder() const { return order; }
+    Q_INVOKABLE void setSortOrder(int value);
     Q_INVOKABLE void filter(QString text, QString platform, int section);
     Q_INVOKABLE bool rebuild();
     bool addImported(const library::Entry& entry);
@@ -30,6 +32,7 @@ private:
     QSqlDatabase db;
     QString queryText, system, message;
     int section = 0;
+    int order = 0;
     QVariantList results;
     void refresh();
     bool scan();

@@ -183,6 +183,41 @@ struct Player : Host {
         else SDL_Log("Playing without audio: %s", SDL_GetError());
     }
 
+    void drawSpeedIndicator() {
+        // Three-bit rows keep the small glyphs sharp at native game resolution.
+        static constexpr Uint8 digits[][5] = {
+            {7,5,5,5,7}, {2,6,2,2,7}, {7,1,7,4,7}, {7,1,7,1,7}, {5,5,7,1,1},
+            {7,4,7,1,7}, {7,4,7,5,7}, {7,1,2,2,2}, {7,5,7,5,7}, {7,5,7,1,7}
+        };
+        const int steps = settings.speedSteps;
+        SDL_FRect box{3,3,steps % 2 ? 26.f : 20.f,9};
+        SDL_SetRenderDrawColor(renderer,16,21,31,255);
+        SDL_RenderFillRect(renderer,&box);
+        SDL_SetRenderDrawColor(renderer,133,224,178,255);
+        SDL_FRect dots[5*26];
+        int count = 0;
+        auto glyph = [&](int x, const Uint8 (&rows)[5], int width = 3) {
+            for (int y=0; y<5; ++y)
+                for (int col=0; col<width; ++col)
+                    if (rows[y] & (1 << (width-1-col)))
+                        dots[count++] = {float(x+col),float(5+y),1,1};
+        };
+        glyph(5,{4,6,7,6,4});
+        glyph(9,{4,6,7,6,4});
+        if (steps) {
+            glyph(14,digits[steps/2]);
+            if (steps % 2) {
+                glyph(18,{0,0,0,0,1},1);
+                glyph(20,digits[5]);
+            }
+            glyph(steps % 2 ? 24 : 18,{0,5,2,5,0});
+        } else {
+            glyph(14,{0,0b0110110,0b1001001,0b0110110,0},7);
+        }
+        SDL_RenderFillRects(renderer,dots,count);
+        SDL_SetRenderDrawColor(renderer,0,0,0,255);
+    }
+
     void video(const void* pixels, unsigned w, unsigned h, size_t pitch) override {
         if (failed) return;
         auto now = SDL_GetTicksNS();
@@ -206,15 +241,7 @@ struct Player : Host {
         failed = !SDL_UpdateTexture(texture, nullptr, pixels, static_cast<int>(pitch)) ||
             !SDL_RenderClear(renderer) || !drawGame() ||
             !hint.draw(renderer, settings, pad, SDL_GetTicks());
-        if (speed.active && settings.speedIndicator) {
-            std::string label = ">> " + settings.speedLabel();
-            SDL_FRect box{3,3,float(label.size()*8+8),14};
-            SDL_SetRenderDrawColor(renderer,16,21,31,255);
-            SDL_RenderFillRect(renderer,&box);
-            SDL_SetRenderDrawColor(renderer,133,224,178,255);
-            SDL_RenderDebugText(renderer,7,6,label.c_str());
-            SDL_SetRenderDrawColor(renderer,0,0,0,255);
-        }
+        if (speed.active && settings.speedIndicator) drawSpeedIndicator();
         if (SDL_GetTicks() < notificationUntil) {
             const float span = float(notification.size()*8+12);
             SDL_FRect bar{(float(ds ? screens().w : width)-span)/2, float(ds ? screens().h : height)-20, span, 16};

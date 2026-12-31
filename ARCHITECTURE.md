@@ -24,7 +24,7 @@ In v0.3.0 settings opens on the leftmost Saves tab. A profile switch requires a 
 
 - Start with GB, GBC and GBA through mGBA. Accept compatible homebrew, translations, randomized games and other supported ROMs without special categories. Evaluate NDS and 3DS after 1.0.
 - No network access at runtime, accounts, telemetry, downloads, cloud sync, trading or multiplayer. Disable networking in supported cores. Applications, cores, artwork and game updates come from local files. GitHub handles development and distribution outside the app.
-- Keep the library simple. Offer All Games, Favourites, Recently Played, search, platform filters, grid/list views and local artwork. Leave out completion tracking. Defer tags and custom groups.
+- Keep the library simple. Offer All games and Favourites tabs, sorting by recent activity or title, search, platform filters, grid/list views and local artwork. Leave out completion tracking. Defer tags and custom groups.
 - Dark Rising Combined is an independent project. Keep its chapter menus, branding and game logic out of ROMGarden. No standalone packaging tool, executable conversion, creator studio or arbitrary EXE launcher in scope.
 - Distribute only authorized code and assets. Keep ROMs, proprietary firmware, saves and user files out of Git, issues and builds. Verify dependency and core licenses before redistribution. Project license remains open.
 
