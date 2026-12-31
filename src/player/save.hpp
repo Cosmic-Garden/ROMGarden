@@ -1,9 +1,16 @@
 #pragma once
 #include <filesystem>
+#include <array>
 #include <span>
 #include <cstdint>
 #include <string>
 #include <vector>
+
+struct CheatGroup {
+    std::string name, codes;
+    bool enabled{}; // Session only.
+};
+using CheatGroups = std::array<CheatGroup,10>;
 
 struct StatePreview {
     int width{}, height{};
@@ -17,8 +24,8 @@ public:
     Save(const std::filesystem::path& game, int profile, std::string coreVersion);
     const int profile;
     void remember() const;
-    std::string cheatCodes() const;
-    void saveCheats(const std::string& codes) const;
+    CheatGroups cheatGroups() const;
+    void saveCheats(const CheatGroups& groups) const;
     std::string profileName(int id) const;
     void renameProfile(int id, const std::string& name) const;
     Save(const Save&) = delete;

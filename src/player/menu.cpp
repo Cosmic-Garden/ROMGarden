@@ -284,7 +284,10 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
         return;
     }
     if (cancel) {
-        if (renaming) renaming = false;
+        if (renaming) {
+            renaming = false;
+            if (cheats) pending = SaveAction::None;
+        }
         else pending = SaveAction::None;
         waitForCenter = true;
         return;
@@ -297,7 +300,8 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
             }
             editName = editName.substr(0, editName.find_last_not_of(' ') + 1);
             editName.erase(0, editName.find_first_not_of(' '));
-            action = SaveAction::Rename;
+            action = cheats ? SaveAction::RenameGroup : SaveAction::Rename;
+            if (cheats) pending = SaveAction::None;
             renaming = false;
         } else if (key == SDL_SCANCODE_BACKSPACE || pad == SDL_GAMEPAD_BUTTON_NORTH) {
             if (!editName.empty()) editName.pop_back();
@@ -411,7 +415,12 @@ bool Menu::handle(SDL_Event e) {
     bool back = key == SDL_SCANCODE_ESCAPE || reserved(pad) || key == SDL_SCANCODE_F1 ||
         (pad == SDL_GAMEPAD_BUTTON_LEFT_STICK && draft.leftStickFree());
     bool select = key == SDL_SCANCODE_RETURN || pad == SDL_GAMEPAD_BUTTON_SOUTH;
+    if (cheats && renaming) {
+        handlePicker(e,select,back || pad == SDL_GAMEPAD_BUTTON_EAST);
+        return false;
+    }
     if (cheats) {
+        if (action != SaveAction::None) return false;
         notice.clear();
         if (back || pad == SDL_GAMEPAD_BUTTON_EAST) {
             if (editingCodes) editingCodes = false;
@@ -426,11 +435,21 @@ bool Menu::handle(SDL_Event e) {
                     SDL_free(text);
                 }
             }
-        } else if (key == SDL_SCANCODE_UP || pad == SDL_GAMEPAD_BUTTON_DPAD_UP) cheatRow = (cheatRow+2)%3;
+        } else if (key == SDL_SCANCODE_F2 || pad == SDL_GAMEPAD_BUTTON_WEST) {
+            pending = SaveAction::RenameGroup;
+            renaming = waitForCenter = true;
+            editName = group().name;
+            character = 0;
+            lowercase = false;
+        } else if (key == SDL_SCANCODE_LEFT || pad == SDL_GAMEPAD_BUTTON_DPAD_LEFT)
+            groupIndex = (groupIndex+int(groups.size())-1)%int(groups.size());
+        else if (key == SDL_SCANCODE_RIGHT || pad == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
+            groupIndex = (groupIndex+1)%int(groups.size());
+        else if (key == SDL_SCANCODE_UP || pad == SDL_GAMEPAD_BUTTON_DPAD_UP) cheatRow = (cheatRow+2)%3;
         else if (key == SDL_SCANCODE_DOWN || pad == SDL_GAMEPAD_BUTTON_DPAD_DOWN) cheatRow = (cheatRow+1)%3;
         else if (select && cheatRow == 0) {
             editingCodes = true;
-            codeDraft = codes;
+            codeDraft = group().codes;
         } else if (select && cheatRow == 1) action = SaveAction::ToggleCodes;
         else if (select) cheats = false;
         return false;
@@ -747,19 +766,23 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         else r.color(241, 245, 249);
         r.text(float(x), float(y), line);
     };
-    if (cheats) {
-        text(24,18,"Cheat codes   /   Profile " + std::to_string(profile),true);
-        text(380,18,codesEnabled ? "Enabled" : "Off",codesEnabled);
-        const auto& buffer = editingCodes ? codeDraft : codes;
+    if (cheats && !renaming) {
+        const auto& current = group();
+        text(24,18,"Cheats   /   Profile " + std::to_string(profile),true);
+        text(380,18,current.enabled ? "Enabled" : "Off",current.enabled);
+        const auto id = std::to_string(groupIndex+1);
+        text(24,46,"< "+id+" / "+std::to_string(groups.size())+" >   "+
+            (current.name.empty() ? "Group "+id : current.name),true);
+        const auto& buffer = editingCodes ? codeDraft : current.codes;
         auto tail = buffer.size() > 180 ? "..."+buffer.substr(buffer.size()-177) : buffer;
         if (editingCodes) tail += "_";
         if (tail.empty()) tail = "No saved codes";
-        for (int i=0; i*48<int(tail.size()); ++i) text(24,54+i*17,tail.substr(i*48,48));
+        for (int i=0; i*48<int(tail.size()); ++i) text(24,73+i*16,tail.substr(i*48,48));
         if (editingCodes) {
             text(24,154,draft.isDS() ? "DS Action Replay: 16 hex digits per line." :
                 "Type or paste codes. Use + between lines.");
-            text(24,180,"Save an empty field to remove all codes.");
-            text(24,205,"Editing switches active codes off.");
+            text(24,180,"Save an empty field to clear this group.");
+            text(24,205,"Saving switches off only this group.");
             if (gamepad) {
                 glyph(r,type,SDL_GAMEPAD_BUTTON_NORTH,24,232);
                 text(54,232,"Paste");
@@ -767,10 +790,20 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 text(214,232,"Clear");
             } else text(24,232,"Ctrl+V   Paste     Del   Clear     Backspace   Erase");
         } else {
-            const char* rows[]{"Edit codes",codesEnabled ? "Disable codes" : "Enable for this session","Back"};
+            const char* rows[]{"Edit codes",current.enabled ? "Disable group" : "Enable for this session","Back"};
             for (int i=0;i<3;++i) text(24,148+i*23,std::string(cheatRow == i ? "> " : "  ")+rows[i],i == cheatRow);
-            text(24,232,"Back up first. Codes can damage game progress.");
-            text(24,250,"Disabling cannot undo changes already made.");
+            if (gamepad) {
+                glyph(r,type,SDL_GAMEPAD_BUTTON_DPAD_LEFT,24,226);
+                glyph(r,type,SDL_GAMEPAD_BUTTON_DPAD_RIGHT,50,226);
+                glyph(r,type,SDL_GAMEPAD_BUTTON_WEST,260,226);
+            } else {
+                badge(r,24,226,"Left");
+                badge(r,76,226,"Right");
+                badge(r,260,226,"F2");
+            }
+            text(gamepad ? 82 : 138,226,"Group");
+            text(300,226,"Rename");
+            text(24,253,"Back up first. Disabling cannot undo changes.");
         }
         text(24,278,notice.substr(0,53),true);
         if (gamepad) {
@@ -972,7 +1005,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             return;
         }
         if (renaming) {
-            text(24, 22, "Rename profile " + std::to_string(target), true);
+            text(24,22,cheats ? "Rename group " + std::to_string(groupIndex+1) : "Rename profile " + std::to_string(target),true);
             text(24, 54, editName + (editName.size() < 22 ? "_" : ""));
             text(375,54,std::to_string(editName.size()) + " / 22");
             for (int i = 0; i < 40; ++i) {

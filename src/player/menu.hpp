@@ -5,7 +5,7 @@
 #include <vector>
 
 enum class SaveAction { None, Switch, Store, Load, Backup, Recover, ImportSave, ApplyImport, ExportSave, DeleteBackup, Rename, Screenshot, OpenScreenshots, Restart, Shortcut,
-                        ReadCodes, WriteCodes, ToggleCodes };
+                        ReadCodes, WriteCodes, ToggleCodes, RenameGroup };
 
 struct StartupHint {
     bool dismissed{}, gamepad{};
@@ -24,9 +24,11 @@ struct StartupHint {
 namespace ui { class Canvas; }
 
 struct Menu {
-    bool cheats{}, editingCodes{}, codesEnabled{};
-    int cheatRow{};
-    std::string codes, codeDraft;
+    bool cheats{}, editingCodes{}, groupsLoaded{};
+    int cheatRow{}, groupIndex{};
+    CheatGroups groups{};
+    const CheatGroup& group() const { return groups[groupIndex]; }
+    std::string codeDraft;
     void typeCode(std::string_view input);
     int profile = 1, target = 1, slot = 0, backupIndex = 0;
     std::vector<std::string> backups;

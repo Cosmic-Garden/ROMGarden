@@ -83,35 +83,39 @@ struct Session {
         bool restart = false;
         try {
             if (action == SaveAction::ReadCodes) {
-                menu.codes = save->cheatCodes();
+                if (!menu.groupsLoaded) {
+                    menu.groups = save->cheatGroups();
+                    menu.groupsLoaded = true;
+                }
                 menu.cheatRow = 0;
                 menu.cheats = true;
-            } else if (action == SaveAction::WriteCodes) {
-                std::string codes;
-                if (!menu.codeDraft.empty()) {
-                    for (const auto& line : cheatLines(menu.codeDraft,gbaCodes(),player.ds)) {
-                        if (!codes.empty()) codes += '+';
-                        codes += line;
+            } else if (action == SaveAction::RenameGroup || action == SaveAction::WriteCodes ||
+                       action == SaveAction::ToggleCodes) {
+                auto updated = menu.groups;
+                auto& group = updated[menu.groupIndex];
+                const bool wasEnabled = group.enabled;
+                if (action == SaveAction::RenameGroup) {
+                    group.name = menu.editName;
+                } else if (action == SaveAction::WriteCodes) {
+                    group.codes.clear();
+                    if (!menu.codeDraft.empty()) {
+                        for (const auto& line : cheatLines(menu.codeDraft,gbaCodes(),player.ds)) {
+                            if (!group.codes.empty()) group.codes += '+';
+                            group.codes += line;
+                        }
                     }
-                }
-                save->saveCheats(codes);
-                if (menu.codesEnabled) core->setCheats({});
-                menu.codesEnabled = menu.editingCodes = false;
-                menu.codes = codes;
-                menu.notice = codes.empty() ? "Codes removed." : "Saved. Enable codes to apply them.";
-            } else if (action == SaveAction::ToggleCodes) {
-                if (menu.codesEnabled) core->setCheats({});
-                else {
-                    auto lines = cheatLines(menu.codes,gbaCodes(),player.ds);
-                    if (player.ds) {
-                        // A multi-line Action Replay program must share one execution context.
-                        for (size_t i=1; i<lines.size(); ++i) lines.front() += "+" + lines[i];
-                        lines.resize(1);
-                    }
-                    core->setCheats(lines);
-                }
-                menu.codesEnabled = !menu.codesEnabled;
-                menu.notice = menu.codesEnabled ? "Sent to core. Check the effect in-game." : "Codes disabled.";
+                    group.enabled = false;
+                } else group.enabled = !group.enabled;
+
+                if (action != SaveAction::ToggleCodes) save->saveCheats(updated);
+                if (wasEnabled != group.enabled)
+                    core->setCheats(activeCodes(updated,gbaCodes(),player.ds));
+                menu.groups = std::move(updated);
+                menu.editingCodes = false;
+                if (action == SaveAction::RenameGroup) menu.notice = "Group renamed.";
+                else if (action == SaveAction::WriteCodes)
+                    menu.notice = menu.group().codes.empty() ? "Group cleared." : "Saved. Enable this group to apply it.";
+                else menu.notice = menu.group().enabled ? "Sent to core. Check the effect in-game." : "Group disabled.";
             } else if (action == SaveAction::Shortcut) {
                 shortcuts::create(shortcuts::desktop(), romPath, game, save->profile);
                 menu.notice = "Desktop shortcut created for this profile.";
@@ -215,8 +219,9 @@ struct Session {
             core.reset();
             core = std::make_unique<Core>(dll, player);
             core->load(rom);
-            menu.codesEnabled = false;
-            menu.codes.clear();
+            menu.groupsLoaded = false;
+            menu.groupIndex = 0;
+            menu.groups = {};
             save->restore(core->saveRam());
             menu.profile = menu.target = save->profile;
             menu.backups.clear();
