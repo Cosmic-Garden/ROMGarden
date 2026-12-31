@@ -216,7 +216,7 @@ Settings apply on resume. GB, GBC and GBA share `Config/player.json`. Nintendo D
 
 From v1.2.3, total playtime across profiles appears at the top right of each cover in grid view and just left of the favourite star in list view. Under a minute shows as `0m` and 62 minutes as `1h 2m`. Open **Saves** to see the current session and profile totals. **Switch profile** shows the other totals. The timer counts real time during play, including fast-forward, and stops during pauses. Totals start with this update and display whole minutes. Earlier playtime cannot be reconstructed.
 
-Highlight Quick or a numbered slot in **Save state** or **Load state** to preview its saved frame. A DS preview shows both screens. Older states or slots without a matching image show **No preview** and can still be loaded if compatible.
+Highlight Quick or a numbered slot in **Save state** or **Load state** to preview its saved frame. New previews store the full native frame and scale to fit the menu. DS previews include both screens. Existing smaller previews keep their original detail until you save that slot again. Older states or slots without a matching image show **No preview** and can still be loaded if compatible.
 
 Save through the game before switching profiles or restoring progress. Open **Saves**, the first Settings tab. The top line identifies the active profile.
 

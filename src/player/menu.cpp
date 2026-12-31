@@ -924,7 +924,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             r.color(27,37,50);
             r.fill({286,48,176,200});
             if (!image.pixels.empty())
-                r.preview(image.pixels,image.width,image.height,374-image.width/2,148-image.height/2);
+                r.preview(image.pixels,image.width,image.height,374,148);
             else text(330,144,stateTimes[slot] == "Empty" ? "Empty slot" : "No preview");
         }
         int count = profiles ? 9 : restore ? int(backups.size()) : 10;

@@ -98,9 +98,12 @@ public:
                                SDL_PIXELFORMAT_ARGB8888,argb.data(),w*4)) return;
         Gdiplus::Bitmap image(w,h,w*4,PixelFormat32bppARGB,reinterpret_cast<BYTE*>(argb.data()));
         const auto saved = graphics.Save();
-        graphics.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+        const float fit = std::min(164.f/w,192.f/h);
+        const float dw = w*fit, dh = h*fit;
+        graphics.SetInterpolationMode(fit*scale < 1.f ? Gdiplus::InterpolationModeHighQualityBilinear
+                                                     : Gdiplus::InterpolationModeNearestNeighbor);
         graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-        graphics.DrawImage(&image,x,y,w,h);
+        graphics.DrawImage(&image,x-dw/2,y-dh/2,dw,dh);
         graphics.Restore(saved);
     }
     void text(float x, float y, const std::string& value) {

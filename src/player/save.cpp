@@ -12,6 +12,7 @@ namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
 namespace {
+constexpr size_t maxPreviewPixels = 1024*1024;
 std::string hash(std::span<const char> bytes) {
     unsigned char digest[32];
     if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0,
@@ -225,19 +226,25 @@ void Save::writeState(int slot, std::span<const char> bytes, std::span<const uin
                       unsigned width, unsigned height) {
     auto path = statePath(slot);
     std::string image;
-    if (width && height && width <= 4096 && height <= 4096 && frame.size() == size_t(width)*height) {
-        const unsigned w = std::min(164u, std::max(1u,192*width/height));
-        const unsigned h = std::max(1u,w*height/width);
-        if (h <= 192) {
-            image += char(w);
-            image += char(h);
-            for (unsigned y = 0; y < h; ++y)
-                for (unsigned x = 0; x < w; ++x) {
-                    auto pixel = frame[(y*height/h)*width + x*width/w];
-                    image += char(pixel & 255);
-                    image += char(pixel >> 8);
-                }
+    if (width && height && width <= 4096 && height <= 4096 &&
+        frame.size() == size_t(width)*height && frame.size() <= maxPreviewPixels) {
+        // Keep the original two-byte header for small frames. A zero width
+        // marks the extended header with little-endian 16-bit dimensions.
+        image.reserve(6 + frame.size()*2);
+        auto append16 = [&](unsigned value) {
+            image += char(value & 255);
+            image += char(value >> 8);
+        };
+        if (width <= 164 && height <= 192) {
+            image += char(width);
+            image += char(height);
+        } else {
+            image += char(0);
+            image += char(1);
+            append16(width);
+            append16(height);
         }
+        for (auto pixel : frame) append16(pixel);
     }
     pack(path,bytes,true,image.empty() ? std::string{} : hash(image));
     if (!image.empty()) {
@@ -255,13 +262,22 @@ StatePreview Save::preview(int slot) const {
         const auto meta = Json::parse(header);
         if (!meta.contains("preview") || meta.at("profile") != profile ||
             meta.at("rom") != game.filename().string()) return {};
-        auto data = readBytes(path += ".preview",2 + 164*192*2);
+        auto data = readBytes(path += ".preview",6 + maxPreviewPixels*2);
         if (data.size() < 4 || meta["preview"] != hash(data)) return {};
-        const int w = uint8_t(data[0]), h = uint8_t(data[1]);
-        if (!w || !h || w > 164 || h > 192 || data.size() != 2 + size_t(w*h*2)) return {};
+        auto read16 = [&](size_t i) { return uint8_t(data[i]) | (uint8_t(data[i+1]) << 8); };
+        int w = uint8_t(data[0]), h = uint8_t(data[1]);
+        size_t offset = 2;
+        if (!w) {
+            if (h != 1 || data.size() < 6) return {};
+            w = read16(2);
+            h = read16(4);
+            offset = 6;
+        } else if (w > 164 || h > 192) return {};
+        if (!w || !h || w > 4096 || h > 4096 || data.size() != offset + size_t(w)*h*2) return {};
         StatePreview result{w,h};
-        for (int i = 0; i < w*h; ++i)
-            result.pixels.push_back(uint8_t(data[2+2*i]) | (uint8_t(data[3+2*i]) << 8));
+        result.pixels.reserve(size_t(w)*h);
+        for (; offset < data.size(); offset += 2)
+            result.pixels.push_back(uint16_t(read16(offset)));
         return result;
     } catch (const std::exception&) { return {}; }
 }
