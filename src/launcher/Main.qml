@@ -11,6 +11,27 @@ Rectangle {
     property int platform: 0
     property bool controller: false
     property bool hasTouchpad: true
+    property string padLayout: "PlayStation"
+    readonly property bool sony: padLayout === "PlayStation"
+    readonly property bool nintendo: padLayout === "Nintendo"
+    readonly property string centrePair: nintendo ? "Minus + Plus" : padLayout === "Xbox" ? "View + Menu" : "Back + Start"
+    function buttonName(symbol) {
+        if (sony) return symbol
+        switch (symbol) {
+        case "Cross": return "A"
+        case "Circle": return "B"
+        case "Square": return nintendo ? "Y" : "X"
+        case "Triangle": return nintendo ? "X" : "Y"
+        case "Options": return nintendo ? "+" : padLayout === "Xbox" ? "Menu" : "Start"
+        case "Create": return nintendo ? "-" : padLayout === "Xbox" ? "View" : "Back"
+        case "L2": return nintendo ? "ZL" : "LT"
+        case "R2": return nintendo ? "ZR" : "RT"
+        case "L3": return "LS"
+        case "R3": return "RS"
+        case "L1 / R1": return nintendo ? "L / R" : "LB / RB"
+        default: return symbol
+        }
+    }
     property bool list: false
     property bool platformOpen: false
     property int highlighted: 0
@@ -227,14 +248,14 @@ Rectangle {
     }
     component PadHint: Rectangle {
         required property string symbol
-        readonly property bool drawn: ["Square","Triangle","Options"].includes(symbol)
+        readonly property bool drawn: root.sony && ["Square","Triangle","Options"].includes(symbol)
         visible: root.controller
         anchors.horizontalCenter: parent.horizontalCenter
-        y: -15; z: 3; width: 28; height: 20; radius: 6
+        y: -15; z: 3; width: Math.max(28, padText.implicitWidth + 10); height: 20; radius: 6
         color: "#15272a"; border.color: "#42665e"
         Label {
             anchors.centerIn: parent; color: root.mint
-            text: drawn ? "" : symbol
+            id: padText; text: drawn ? "" : root.buttonName(symbol)
             font.pixelSize: 12
             font.weight: Font.DemiBold
         }
@@ -278,13 +299,17 @@ Rectangle {
             }
         }
         PadIcon {
-            visible: root.controller && ["Cross","Circle","Touchpad"].includes(prompt.pad)
+            visible: root.controller && (prompt.pad === "Touchpad" || (root.sony && ["Cross","Circle"].includes(prompt.pad)))
             shape: prompt.pad; y: 1
         }
+        Keycap {
+            visible: root.controller && !root.sony && ["Cross","Circle"].includes(prompt.pad)
+            keyName: root.buttonName(prompt.pad)
+        }
         Label {
-            visible: root.controller && (prompt.pad === "L1 / R1" || prompt.pad === "RT")
+            visible: root.controller && (prompt.pad === "L1 / R1" || prompt.pad === root.centrePair)
             height: 24; verticalAlignment: Text.AlignVCenter
-            text: prompt.pad; color: root.quiet; font.pixelSize: prompt.pad.length === 1 ? 21 : 15
+            text: root.buttonName(prompt.pad); color: root.quiet
         }
         Label { text: prompt.action; height: 24; verticalAlignment: Text.AlignVCenter; color: root.quiet }
     }
@@ -473,7 +498,7 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 32; y: 112; spacing: 6; z: 1
         Button {
             id: sortButton
-            PadHint { symbol: "R2"; visible: root.controller && root.hasTouchpad }
+            PadHint { symbol: "R2" }
             width: tools.dropdownWidth
             tip: "Sort by last play or import, or by title"; shortcut: "T"
             caption: root.menuLabel(true, root.sortOrder) + "     "
@@ -666,7 +691,9 @@ Rectangle {
         Row {
             visible: root.controller && !root.platformOpen
             spacing: 8
+            Keycap { visible: !root.sony; keyName: root.buttonName("Create") }
             Item {
+                visible: root.sony
                 width: 20; height: 24
                 Accessible.name: "Create"
                 Repeater {
@@ -696,7 +723,7 @@ Rectangle {
         Prompt { visible: !root.platformOpen; keys: "Enter"; pad: "Cross"; action: "Details" }
         Prompt {
             visible: root.controller && !root.platformOpen
-            keys: ""; pad: root.hasTouchpad ? "Touchpad" : "RT"; action: "(Hold) Exit"
+            keys: ""; pad: root.hasTouchpad ? "Touchpad" : root.centrePair; action: "(Hold) Exit"
         }
     }
     Rectangle {
@@ -704,7 +731,7 @@ Rectangle {
         visible: root.exitProgress > 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom; anchors.bottomMargin: 18
-        width: 264; height: 64; radius: 12
+        width: root.hasTouchpad ? 264 : 302; height: 64; radius: 12
         color: "#10151f"; border.color: "#40516a"
         Canvas {
             id: exitRing
@@ -729,7 +756,7 @@ Rectangle {
         Row {
             x: 70; y: 8; spacing: 8
             PadIcon { visible: root.hasTouchpad; shape: "Touchpad"; ink: "#f1f5f9" }
-            Label { text: (root.hasTouchpad ? "" : "RT ") + "(Hold) Exit"; height: 22; verticalAlignment: Text.AlignVCenter; font.weight: Font.DemiBold }
+            Label { text: (root.hasTouchpad ? "" : root.centrePair + " ") + "(Hold) Exit"; height: 22; verticalAlignment: Text.AlignVCenter; font.weight: Font.DemiBold }
         }
         Label { x: 70; y: 34; text: "Release to cancel"; color: root.quiet; font.pixelSize: 13 }
     }

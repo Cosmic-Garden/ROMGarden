@@ -21,6 +21,26 @@ struct Player : Host {
     std::vector<Uint16> frame;
     SDL_AudioStream* stream{};
     SDL_Gamepad* pad{};
+    controls::CentreButtons centre;
+    bool hasTouchpad{}, centreShotHeld{};
+    std::vector<SDL_JoystickID> connectedPads;
+    void connectController(SDL_JoystickID id) {
+        pad = SDL_OpenGamepad(id);
+        if (!pad) return;
+        const auto layout = controls::detect(SDL_GetGamepadType(pad),
+            controls::preference(config.parent_path() / "controller.txt"));
+        settings.useLayout(layout);
+        if (menu.active) {
+            menu.draft.useLayout(layout);
+            menu.capturing = false;
+            menu.waitForCenter = true;
+        }
+        hasTouchpad = SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD);
+        centre = {};
+        centreShotHeld = false;
+        hint.gamepad = true;
+        hint.cachedPad = false;
+    }
     unsigned width{}, height{};
     bool failed{}, heard{};
     Settings settings;
@@ -364,20 +384,27 @@ struct Player : Host {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                 return false;
-            if (e.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
-                pad = SDL_OpenGamepad(e.gdevice.which);
-                hint.gamepad = pad != nullptr;
+            if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
+                connectedPads.push_back(e.gdevice.which);
+                if (!pad) connectController(e.gdevice.which);
             }
+            if (e.type == SDL_EVENT_GAMEPAD_REMOVED) std::erase(connectedPads,e.gdevice.which);
             if (e.type == SDL_EVENT_GAMEPAD_REMOVED && pad &&
                 e.gdevice.which == SDL_GetGamepadID(pad)) {
                 SDL_CloseGamepad(pad);
                 pad = nullptr;
+                centre = {};
                 speed.active = false;
                 menu.gamepad = false;
                 exitArmed = exitHeld = false;
                 if (!testing && settings.pauseDisconnect) menu.open(settings, true);
+                for (auto id : connectedPads) {
+                    connectController(id);
+                    if (pad) break;
+                }
             }
             if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+                centre = {};
                 if (!settings.toggleSpeed) speed.active = false;
                 suppress = true;
                 exitArmed = exitHeld = false;
@@ -406,7 +433,7 @@ struct Player : Host {
             if (menu.active) {
                 if (menu.notice.starts_with("Save failed.") && !menu.capturing && menu.pending == SaveAction::None &&
                     ((key && e.key.scancode == SDL_SCANCODE_ESCAPE) ||
-                     (button && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)))
+                     (button && e.gbutton.button == controls::cancel(settings.family))))
                     menu.draft = settings;
                 int volume = menu.draft.volume;
                 bool muted = menu.draft.muted;
@@ -428,7 +455,8 @@ struct Player : Host {
                 try { if (!screenConfig.empty()) settings.screens.save(screenConfig); }
                 catch (const std::exception&) { notify("Screen order not saved"); }
             } else if ((key && settings.shotKey && e.key.scancode == settings.shotKey) ||
-                       (button && e.gbutton.button == settings.shotPad)) {
+                       (button && e.gbutton.button == settings.shotPad &&
+                        !centreBinding(settings.shotPad))) {
                 menu.action = SaveAction::Screenshot;
                 break;
             } else if (key && e.key.scancode == settings.exitKey) {
@@ -439,14 +467,7 @@ struct Player : Host {
 
         bool minimized = !testing && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED);
         bool focused = !minimized && (testing || SDL_GetKeyboardFocus() == window);
-        if (pad && focused && !menu.active && !testing) {
-            const int binding = settings.effectiveExit(SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD));
-            bool down = binding < 0 ?
-                SDL_GetGamepadAxis(pad, binding == Settings::leftTrigger ?
-                    SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 24000 :
-                SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(binding));
-            handleExitButton(down,SDL_GetTicks());
-        } else exitArmed = exitHeld = false;
+        updateController(focused,SDL_GetTicks());
         updateInput(focused, minimized);
         if ((menu.renaming || menu.editingCodes) != SDL_TextInputActive(window)) {
             if (menu.renaming || menu.editingCodes) check(SDL_StartTextInput(window));
@@ -455,8 +476,34 @@ struct Player : Host {
         return true;
     }
 
+    void updateController(bool focused, Uint64 now) {
+        if (pad && focused && !menu.active && !testing) {
+            if (!hasTouchpad) {
+                centre.update(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_BACK),
+                              SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_START), now);
+                const bool shot = centreBinding(settings.shotPad) && padDown(settings.shotPad);
+                if (shot && !centreShotHeld && !suppress) menu.action = SaveAction::Screenshot;
+                centreShotHeld = shot;
+            }
+            if (!hasTouchpad && settings.exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD)
+                handleExitButton(centre.paired, now);
+            else if (!hasTouchpad && centre.paired) {
+                menu.open(settings);
+                menu.gamepad = true;
+            } else handleExitButton(padDown(settings.exitPad), now);
+        } else {
+            exitArmed = exitHeld = false;
+            centre = {};
+        }
+    }
+
+    bool centreBinding(int binding) const {
+        return !hasTouchpad && (binding == SDL_GAMEPAD_BUTTON_BACK || binding == SDL_GAMEPAD_BUTTON_START);
+    }
     bool padDown(int binding) const {
         if (!pad || binding == SDL_GAMEPAD_BUTTON_INVALID) return false;
+        if (centreBinding(binding))
+            return (centre.single & (binding == SDL_GAMEPAD_BUTTON_BACK ? centre.Back : centre.Start)) != 0;
         if (binding >= 0) return SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(binding));
         return SDL_GetGamepadAxis(pad, binding == Settings::leftTrigger ?
             SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000;
@@ -507,7 +554,6 @@ struct Player : Host {
         stylusY = std::clamp(stylusY+dy*seconds*240,192.f,383.f);
         touch(stylusX,stylusY,trigger && screens().bottom.w);
     }
-    bool triggerHeld = false;
     void updateInput(bool focused, bool minimized) {
         std::fill_n(pressed, DsCount, false);
         microphone = false;
@@ -516,14 +562,6 @@ struct Player : Host {
             penBlocked = true;
             showPen = false;
         }
-        bool rt = padDown(Settings::rightTrigger);
-        if (rt && !triggerHeld && focused && !minimized && !menu.active && !suppress &&
-            settings.exitPad != SDL_GAMEPAD_BUTTON_TOUCHPAD && settings.triggerSettings() &&
-            !SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
-            menu.open(settings);
-            menu.gamepad = true;
-        }
-        triggerHeld = rt;
         if (menu.active) hint.dismissed = true;
         if (menu.active) {
             if (pad && focused && !minimized) {
@@ -571,7 +609,7 @@ struct Player : Host {
             microphone = keys[SDL_SCANCODE_F3] && shortcutFree(SDL_SCANCODE_F3);
         }
         for (size_t i = 0; i < settings.keys.size(); ++i)
-            pressed[i] = keys[settings.keys[i]] || (pad && SDL_GetGamepadButton(pad, settings.buttons[i]));
+            pressed[i] = keys[settings.keys[i]] || padDown(settings.buttons[i]);
         if (pad && settings.stick) {
             int limit = settings.deadzone * 32767 / 100;
             auto x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);

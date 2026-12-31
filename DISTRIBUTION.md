@@ -19,7 +19,7 @@ and independent build targets support this interpretation but do not decide it.
 | Launch | `src/launcher/sessions.hpp` starts a detached executable with a ROM path. The library monitors the process and a named Windows readiness event. The Player receives the event name and library PID through environment variables, signals the first frame and can return focus. |
 | Import | `src/launcher/library.cpp` runs the Player with a path and `--inspect`. It reads the exit status and a line containing save capacity. |
 | Storage | Both programs read local files including `game.json`, version paths, profile metadata and artwork. The launcher copies or backs up files. The Player owns emulation, native saves and state serialization. File locks coordinate access. |
-| Code | The two shared headers, root build file and version resource template have alternative grants. The Qt target is defined in `cmake/Launcher.cmake`. Libretro callbacks, emulated memory, SDL playback and core DLL loading stay in the Player. The launcher does not link the Player or either core. |
+| Code | The shared headers, root build file and version resource template have alternative grants. The Qt target is defined in `cmake/Launcher.cmake`. Libretro callbacks, emulated memory, SDL playback and core DLL loading stay in the Player. The launcher does not link the Player or either core. |
 | Independent use | A loose ROM or a shortcut runs directly in the Player. Closing the library leaves detached games running. The Player builds from `PlayerSource/` without launcher code, Qt, library artwork or the Noncommercial License as a condition of use. |
 
 ## Distribution evidence

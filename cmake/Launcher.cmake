@@ -30,12 +30,13 @@ target_link_libraries(version_tests PRIVATE catalog)
 add_dependencies(version_tests ROMGarden.Player)
 add_test(NAME versions COMMAND version_tests)
 add_test(NAME launcher COMMAND ROMGarden --smoke)
+add_test(NAME launcher_touchpad COMMAND ROMGarden --smoke --touchpad)
 add_executable(import_tests tests/import.cpp src/launcher/actions.cpp src/launcher/actions.hpp)
 set_target_properties(import_tests PROPERTIES AUTOMOC ON)
 target_link_libraries(import_tests PRIVATE catalog Qt6::Widgets)
 add_dependencies(import_tests ROMGarden.Player)
 add_test(NAME import_game COMMAND import_tests)
-set_tests_properties(catalog versions launcher import_game PROPERTIES TIMEOUT 45
+set_tests_properties(catalog versions launcher launcher_touchpad import_game PROPERTIES TIMEOUT 45
   ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${qt_bin}"
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
 install(FILES licenses/LGPL-3.0-only.txt DESTINATION Licenses)

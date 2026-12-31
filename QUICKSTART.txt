@@ -13,7 +13,10 @@ You can also place a game beside the applications and refresh with F5.
 Select a game and choose Play. No games or firmware are included.
 
 During play, press F1 or tap the DualSense touchpad for settings and controls.
-Press Esc or hold the touchpad for one second to request exit.
+Press Esc on the keyboard or hold the touchpad for one second to request exit.
+Without a touchpad, press View and Menu (Xbox), Minus and Plus (Nintendo),
+or Back and Start together. Tap for settings or hold for one second to exit.
+To correct button labels, right-click the library tray icon > Controller layout.
 Save in the game before closing. Save states are separate snapshots and
 may be incompatible with another core version.
 

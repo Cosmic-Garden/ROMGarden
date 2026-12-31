@@ -22,11 +22,15 @@ SDL_Event button(SDL_GamepadButton code) {
     return e;
 }
 
-SDL_JoystickID attach() {
+SDL_JoystickID attach(bool touch = true) {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    // SDL caches device mappings by GUID. Give each fixture its own identity.
+    desc.name = touch ? "ROMGarden touchpad" : "ROMGarden centre buttons";
+    desc.vendor_id = 0x1209;
+    desc.product_id = touch ? 1 : 2;
+    desc.nbuttons = touch ? SDL_GAMEPAD_BUTTON_COUNT : SDL_GAMEPAD_BUTTON_TOUCHPAD;
     desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
     auto id = SDL_AttachVirtualJoystick(&desc);
     check(id != 0);
@@ -148,12 +152,65 @@ void exercise(const fs::path& file) {
     EXPECT(!speed.capturing && speed.draft.speedKey == SDL_SCANCODE_F3);
     check(speed.draw(p.renderer, nullptr));
     EXPECT(p.settings.exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD);
-    EXPECT(p.settings.effectiveExit(false) == Settings::rightTrigger);
+    using controls::Layout;
+    EXPECT(controls::detect(SDL_GAMEPAD_TYPE_PS4) == Layout::PlayStation);
+    EXPECT(controls::detect(SDL_GAMEPAD_TYPE_XBOXONE) == Layout::Xbox);
+    EXPECT(controls::detect(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO) == Layout::Nintendo);
+    EXPECT(controls::detect(SDL_GAMEPAD_TYPE_UNKNOWN) == Layout::Generic);
+    EXPECT(controls::detect(SDL_GAMEPAD_TYPE_STANDARD,Layout::Xbox) == Layout::Xbox);
+    controls::CentreButtons pair;
+    pair.update(true,true,0);
+    EXPECT(!pair.paired && !pair.single);
+    pair.update(false,false,1);
+    pair.update(true,false,2);
+    EXPECT(!pair.single);
+    pair.update(false,false,40);
+    EXPECT(pair.single == pair.Back);
+    pair.update(false,true,100);
+    pair.update(true,true,180);
+    EXPECT(pair.paired && !pair.single);
+    pair.update(false,true,210);
+    EXPECT(!pair.paired && !pair.single);
+    pair.update(false,false,250);
+    EXPECT(!pair.single);
+    pair.update(false,true,300);
+    pair.update(false,true,430);
+    EXPECT(pair.single == pair.Start && !pair.paired);
+    pair.update(true,true,600);
+    EXPECT(!pair.paired && pair.single == pair.Both);
     EXPECT(p.settings.buttons[Start] == SDL_GAMEPAD_BUTTON_START);
     EXPECT(p.settings.buttons[Select] == SDL_GAMEPAD_BUTTON_BACK);
     Settings nds(true);
     EXPECT(nds.volume == 50 && nds.toggleSpeed && nds.speedLabel() == "3x");
     EXPECT(nds.buttons[DsX] == SDL_GAMEPAD_BUTTON_NORTH && nds.buttons[DsY] == SDL_GAMEPAD_BUTTON_WEST);
+    Settings perPad(true);
+    std::swap(perPad.buttons[L],perPad.buttons[R]);
+    perPad.useLayout(Layout::Nintendo);
+    EXPECT(perPad.buttons[A] == SDL_GAMEPAD_BUTTON_EAST && perPad.buttons[B] == SDL_GAMEPAD_BUTTON_SOUTH);
+    EXPECT(perPad.buttons[L] == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    EXPECT(SDL_GetGamepadButtonLabelForType(controls::glyphType(Layout::Nintendo),perPad.buttons[A]) == SDL_GAMEPAD_BUTTON_LABEL_A);
+    Menu nintendo;
+    nintendo.open(perPad);
+    nintendo.handle(button(SDL_GAMEPAD_BUTTON_EAST));
+    EXPECT(nintendo.pending == SaveAction::Store);
+    nintendo.handle(button(SDL_GAMEPAD_BUTTON_SOUTH));
+    EXPECT(nintendo.pending == SaveAction::None);
+    nintendo.page = 2;
+    nintendo.row = 4;
+    nintendo.handle(button(SDL_GAMEPAD_BUTTON_EAST));
+    nintendo.handle(button(SDL_GAMEPAD_BUTTON_SOUTH));
+    EXPECT(nintendo.draft.buttons[A] == SDL_GAMEPAD_BUTTON_SOUTH);
+    perPad.speedPad = Settings::rightTrigger;
+    perPad.useLayout(Layout::Xbox);
+    EXPECT(perPad.speedPad == SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    EXPECT(perPad.buttons[DsX] == SDL_GAMEPAD_BUTTON_WEST && perPad.buttons[DsY] == SDL_GAMEPAD_BUTTON_NORTH);
+    perPad.save(file);
+    auto restored = Settings::load(file,true);
+    EXPECT(restored == perPad);
+    restored.useLayout(Layout::PlayStation);
+    EXPECT(restored.buttons[L] == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    restored.useLayout(Layout::Nintendo);
+    EXPECT(restored.speedPad == Settings::rightTrigger);
     nds.keepPitch = false;
     nds.save(file);
     EXPECT(Settings::load(file,true) == nds);
@@ -372,7 +429,7 @@ void exercise(const fs::path& file) {
     menu.handle(button(SDL_GAMEPAD_BUTTON_SOUTH));
     EXPECT(!menu.bindExit(SDL_GAMEPAD_BUTTON_SOUTH));
     EXPECT(menu.draft.speedPad == SDL_GAMEPAD_BUTTON_LEFT_STICK);
-    EXPECT(menu.draft.triggerSettings());
+    EXPECT(menu.draft.triggerName(Settings::rightTrigger) == std::string("R2"));
     menu.draft.speedPad = Settings::rightTrigger;
     menu.draft.exitPad = Settings::leftTrigger;
     EXPECT(menu.bindExit(Settings::rightTrigger));
@@ -401,6 +458,8 @@ void exercise(const fs::path& file) {
     // Ignore startup notifications for real controllers on the developer's PC.
     SDL_PumpEvents();
     SDL_FlushEvent(SDL_EVENT_GAMEPAD_ADDED);
+    // Apply the same custom bindings to a virtual pad via the manual override.
+    std::ofstream(file.parent_path()/"controller.txt") << "PlayStation";
     auto id = attach();
     check(p.poll());
     EXPECT(p.pad && SDL_GetGamepadID(p.pad) == id);
@@ -557,6 +616,47 @@ void exercise(const fs::path& file) {
     check(SDL_DetachVirtualJoystick(id));
     check(p.poll());
     EXPECT(!p.pad && !menu.active);
+
+    std::ofstream(file.parent_path()/"controller.txt") << "Nintendo";
+    id = attach(false);
+    check(p.poll());
+    EXPECT(p.pad);
+    EXPECT(p.settings.family == Layout::Nintendo);
+    EXPECT(!p.hasTouchpad);
+    joystick = SDL_GetGamepadJoystick(p.pad);
+    auto centre = [&](bool minus, bool plus, Uint64 time, bool focus = true) {
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,minus));
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,plus));
+        SDL_UpdateJoysticks();
+        p.updateController(focus,time);
+        p.updateInput(focus,false);
+    };
+    centre(false,false,1);
+    centre(false,true,10);
+    EXPECT(!p.pressed[Start]);
+    centre(false,false,60);
+    EXPECT(p.pressed[Start]);
+    centre(true,false,100);
+    centre(true,true,145);
+    EXPECT(!p.pressed[Select] && !p.pressed[Start]);
+    centre(true,false,220);
+    EXPECT(p.menu.active && !p.menu.confirmExit);
+    EXPECT(p.menu.handle(button(SDL_GAMEPAD_BUTTON_SOUTH)));
+    p.resume();
+    centre(false,false,230);
+    centre(true,true,300);
+    centre(true,true,500,false);
+    centre(true,true,1500);
+    EXPECT(!p.menu.active);
+    centre(false,false,1520);
+    centre(true,true,1600);
+    centre(true,true,2600);
+    EXPECT(p.menu.confirmExit && !p.menu.quit);
+    EXPECT(p.menu.handle(button(SDL_GAMEPAD_BUTTON_SOUTH)));
+    p.resume();
+    check(SDL_DetachVirtualJoystick(id));
+    check(p.poll());
+    EXPECT(!p.pad);
 
     Settings legacy;
     legacy.buttons[Select] = SDL_GAMEPAD_BUTTON_WEST;

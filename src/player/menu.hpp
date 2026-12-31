@@ -54,7 +54,7 @@ struct Menu {
 
     void open(const Settings& settings, bool lostPad = false);
     // Returns true when the user chooses Save and resume.
-    bool handle(const SDL_Event& event);
+    bool handle(SDL_Event event);
     void paint(ui::Canvas& canvas, SDL_Gamepad* pad) const;
     bool draw(SDL_Renderer* renderer, SDL_Gamepad* pad, SDL_Texture** cache = nullptr) const;
 };

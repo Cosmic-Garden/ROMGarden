@@ -3,6 +3,9 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QMenu>
+#include <QActionGroup>
+#include <QSaveFile>
+#include "../shared/controller.hpp"
 #include <QQuickItem>
 #include <QMouseEvent>
 #include <QMessageBox>
@@ -104,16 +107,39 @@ class Sessions : public QObject {
         }
     }
 public:
+    controls::Layout layout = controls::Layout::Auto;
+    Q_SIGNAL void layoutChanged();
     Sessions(Catalog& c, LibraryView& v, const QDir& root, bool smoke)
         : catalog(c), view(v), settings(root.filePath("Config/library.ini"),QSettings::IniFormat), testing(smoke) {
         connect(&timer,&QTimer::timeout,this,&Sessions::checkGames);
-        if (smoke || !QSystemTrayIcon::isSystemTrayAvailable()) return;
         menu.addAction("Show library",&view,&LibraryView::restore);
+        const QString path = root.filePath("Config/controller.txt");
+        layout = controls::preference(path.toStdWString());
+        auto layouts = menu.addMenu("Controller layout");
+        auto group = new QActionGroup(layouts);
+        for (int i = 0; i < int(std::size(controls::names)); ++i) {
+            auto item = layouts->addAction(QString::fromLatin1(controls::names[i]));
+            group->addAction(item);
+            item->setCheckable(true);
+            item->setChecked(int(layout) == i);
+            connect(item,&QAction::triggered,this,[this,path,i,group] {
+                QSaveFile out(path);
+                const QByteArray data(controls::names[i]);
+                if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {
+                    group->actions().at(int(layout))->setChecked(true);
+                    QMessageBox::warning(nullptr,"ROMGarden","Cannot save controller layout.");
+                    return;
+                }
+                layout = controls::Layout(i);
+                emit layoutChanged();
+            });
+        }
         menu.addSeparator();
         option("Hide library when playing","hideOnPlay");
         option("Restore after last game","restoreOnExit");
         menu.addSeparator();
         menu.addAction("Exit library",qApp,&QApplication::quit);
+        if (smoke || !QSystemTrayIcon::isSystemTrayAvailable()) return;
         tray.setContextMenu(&menu);
         tray.setToolTip("ROMGarden");
         tray.setIcon(qApp->windowIcon());
