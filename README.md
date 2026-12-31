@@ -2,11 +2,25 @@
 
 ROMGarden is an offline, single-player Windows x64 app for GB, GBC, GBA and Nintendo DS games. The Qt library manages games, patches, backups and the Recycle Bin. The independent SDL3 Player uses mGBA and melonDS DS. See the [architecture and roadmap](ARCHITECTURE.md).
 
-## Nintendo DS preview
+## Download ROMGarden v1.2.0
 
-The v1.2.0 development build expands Nintendo DS support through melonDS DS 1.4.0. For the last published build, use the [v1.1.0 release](https://github.com/LeafStardust/ROMGarden/releases/tag/v1.1.0).
+[Windows x64 ZIP](https://github.com/Cosmic-Garden/ROMGarden/releases/download/v1.2.0/ROMGarden-v1.2.0-Windows-x64.zip) · [SHA-256 checksum](https://github.com/Cosmic-Garden/ROMGarden/releases/download/v1.2.0/ROMGarden-v1.2.0-Windows-x64.zip.sha256) · [Release notes](https://github.com/Cosmic-Garden/ROMGarden/releases/tag/v1.2.0)
 
-The standard build includes `Cores/melondsds_libretro.dll`. No preview flag is needed. If you used the earlier SkyEmu prototype, keep that folder intact. Its states are incompatible and native save sizes may differ. Use a separate copy for testing and verify Continue before relying on a new profile.
+Extract the ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games.
+
+The launcher requires the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If Windows reports a missing MSVCP140 or VCRUNTIME140 DLL, install the [official x64 package](https://aka.ms/vc14/vc_redist.x64.exe) once. ROMGarden itself runs offline. Keep the license and source folders with the download.
+
+To check the download, run `Get-FileHash .\ROMGarden-v1.2.0-Windows-x64.zip -Algorithm SHA256` in PowerShell and compare the hash with the adjacent checksum file. Both executables show the version in Windows Properties under Details.
+
+For an upgrade, close both apps and back up the entire old folder. Extract the new ZIP over a copy of that folder. Verify your library, profiles and in-game saves before relying on the new copy. Keep the original folder for rollback. See [Quick start](QUICKSTART.txt).
+
+## In development for v1.2.1
+
+This branch adds a smaller fast-forward indicator and a sort menu in grid and list views. The v1.2.0 download still has a separate **Recently played** tab.
+
+## Nintendo DS
+
+ROMGarden includes melonDS DS 1.4.0 (`Cores/melondsds_libretro.dll`). If you used the earlier SkyEmu prototype, keep that folder intact. Its states are incompatible and native save sizes may differ. Use a separate copy for testing and verify Continue before relying on a new profile.
 
 Import a local uncompressed **.nds** file, place it beside the executables, or open it directly with the Player. Choose **NDS** in the platform filter. Both 256×192 screens appear vertically by default. Click and drag on the lower screen, or use the right stick to aim and L2 to touch. Leave L2 unassigned to other actions to use the stylus. DS X and Y default to C and V on the keyboard or Triangle and Square on DualSense. Remap them under Keyboard or Gamepad. The DS Player uses **Config/player-nds.json** to keep your existing bindings intact.
 
@@ -16,25 +30,19 @@ Hold **F3** to simulate blowing into the DS microphone. The Player never opens a
 
 The core uses replacement BIOS code and cartridge-specific save sizes. Save in-game before closing. DS games accept IPS, BPS and UPS patches through the library. IPS has a 24-bit offset limit. DSi and multiplayer remain unavailable. Compatibility and fast-forward performance vary by game and computer.
 
-## Try the v1.2.0 candidate
-
-Download **ROMGarden-Windows-x64** from a successful [Windows workflow](https://github.com/LeafStardust/ROMGarden/actions/workflows/windows.yml) on `version/v1.2.0`. Extract the Actions download to find **ROMGarden-v1.2.0-Windows-x64.zip** and its SHA-256 file. Extract that inner ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games.
-
-The launcher requires the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If Windows reports a missing MSVCP140 or VCRUNTIME140 DLL, install the [official x64 package](https://aka.ms/vc14/vc_redist.x64.exe) once. ROMGarden itself runs offline. Keep the license and source folders with the download.
-
-To check the download, run `Get-FileHash .\ROMGarden-v1.2.0-Windows-x64.zip -Algorithm SHA256` in PowerShell and compare the hash with the adjacent checksum file. Both executables show the version in Windows Properties under Details.
-
-For an upgrade, close both apps and back up the entire old folder. Extract the candidate over a copy of that folder. Verify your library, profiles and in-game saves before relying on the new copy. Keep the original folder for rollback. See [Quick start](QUICKSTART.txt).
-
 ## Browse the library
 
 Open **ROMGarden.exe** in the extracted folder. Opening it again restores and focuses the existing library window for that folder. The browser finds loose GB, GBC, GBA and NDS files beside it. Use **Refresh library** after adding or moving files. This rescans the local files and rebuilds the search database. For a cover, place a matching PNG or JPEG beside the ROM, such as `Orchard.png` beside `Orchard.gba`. The sprout appears when artwork is missing or unreadable. Use the adjacent grid and list icons to change views. The browser reads files locally without moving ROMs or changing saves. Click a card for details or its star to toggle a favourite. Choose **Play** to start a separate Player with the last selected profile. With a game highlighted, press Enter or Cross twice to open details and choose Play.
 
+**Sorting in v1.2.1**
+
+Choose **All games** or **Favourites**, then open Sort with **T** or **R2**. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
+
 | Library action | Keyboard | DualSense |
 | --- | --- | --- |
 | Navigate and inspect | Arrows, Enter, Esc | D-pad or left stick, Cross, Circle |
-| All games, Favourites | Q / E | L1 / R1 |
-| Sort games | T | R2 on touchpad controllers, or Square then D-pad left or right |
+| Switch tabs | Q / E | L1 / R1 |
+| Sort games (v1.2.1) | T | R2 on touchpad controllers, or Square then D-pad left or right |
 | Favourite, grid/list | F, V | Create, Triangle |
 | Previous / next platform | Page Up / Page Down | Square, then D-pad and Cross |
 | Open platform dropdown, refresh | P, F5 | Square, Options |
@@ -102,7 +110,7 @@ For an optional library entry, create a subfolder like `Library/Orchard` with a 
 }
 ```
 
-Keep IDs unique and stable. Cover (PNG or JPEG) and ISO date are optional. Missing ROMs are flagged. Conflicting IDs are skipped. Loose files use their filename for favourites and the last Player profile selection as a recency estimate. Grid and list share a sort menu. Recently played puts the newest play or addition first, using the creation time of the library folder or loose file for additions. The All games tab includes unplayed games in every sort order. Title A–Z and Z–A are also available. The launcher remembers the last sort in `Config/library.json` and defaults to Recently played. The browser rebuilds `Data/library.db` from local files and `Config/favourites.json` on startup.
+Keep IDs unique and stable. Cover (PNG or JPEG) and ISO date are optional. Missing ROMs are flagged. Conflicting IDs are skipped. Loose files use their filename for favourites and the last Player profile selection as a recency estimate. The browser rebuilds `Data/library.db` from local files and `Config/favourites.json` on startup.
 
 ## Local artwork
 
