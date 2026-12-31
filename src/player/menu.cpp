@@ -344,7 +344,12 @@ void Menu::handleSpeed(SDL_Scancode key, SDL_GamepadButton pad, bool select, boo
     }
 }
 
-bool Menu::handle(const SDL_Event& e) {
+bool Menu::handle(SDL_Event e) {
+    // Menu actions use the printed A/B. Binding capture keeps physical buttons.
+    if (!capturing && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && draft.family == controls::Layout::Nintendo) {
+        if (e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) e.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+        else if (e.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) e.gbutton.button = SDL_GAMEPAD_BUTTON_EAST;
+    }
     const int rows = page ? int(draft.keys.size()) : optionCount(draft);
     const int resetRow = rows + (page ? 2 : 1);
     auto key = e.type == SDL_EVENT_KEY_DOWN ? e.key.scancode : SDL_SCANCODE_UNKNOWN;
@@ -463,7 +468,7 @@ bool Menu::handle(const SDL_Event& e) {
         if (page) capturing = true;
         else confirmExit = true;
     } else if (select && row == resetRow) {
-        Settings defaults(draft.isDS());
+        Settings defaults(draft.isDS(),draft.family);
         if (page == 1) {
             draft.keys = defaults.keys;
             draft.exitKey = defaults.exitKey;
@@ -484,6 +489,7 @@ bool Menu::handle(const SDL_Event& e) {
             defaults.speedPad = draft.speedPad;
             defaults.shotKey = draft.shotKey;
             defaults.shotPad = draft.shotPad;
+            defaults.inactive = draft.inactive;
             draft = defaults;
         }
     } else if (row < rows) {
@@ -509,6 +515,8 @@ void badge(ui::Canvas& r, int x, int y, std::string label) {
 }
 
 void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x, int y) {
+    const auto family = controls::detect(type);
+    const bool nintendo = family == controls::Layout::Nintendo;
     auto label = SDL_GetGamepadButtonLabelForType(type, button);
     r.color(241, 245, 249);
     auto line = [&](int a, int b, int c, int d) {
@@ -551,8 +559,8 @@ void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x,
         return;
     }
     bool ps = SDL_GetGamepadButtonLabelForType(type, SDL_GAMEPAD_BUTTON_SOUTH) == SDL_GAMEPAD_BUTTON_LABEL_CROSS;
-    if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) return badge(r,x,y,ps ? "L1" : "LB");
-    if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) return badge(r,x,y,ps ? "R1" : "RB");
+    if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) return badge(r,x,y,ps ? "L1" : nintendo ? "L" : "LB");
+    if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) return badge(r,x,y,ps ? "R1" : nintendo ? "R" : "RB");
     if (ps && button == SDL_GAMEPAD_BUTTON_START) {
         for (int offset : {0,4,8}) line(0,offset,14,offset);
         return;
@@ -568,6 +576,10 @@ void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x,
     }
     if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) return badge(r,x,y,ps ? "L3" : "LS");
     if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) return badge(r,x,y,ps ? "R3" : "RS");
+    if (button == SDL_GAMEPAD_BUTTON_START)
+        return badge(r,x,y,nintendo ? "+" : family == controls::Layout::Xbox ? "MENU" : "START");
+    if (button == SDL_GAMEPAD_BUTTON_BACK)
+        return badge(r,x,y,nintendo ? "-" : family == controls::Layout::Xbox ? "VIEW" : "BACK");
     auto name = SDL_GetGamepadStringForButton(button);
     std::string upper = name ? name : "UNKNOWN";
     for (char& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -586,25 +598,20 @@ bool StartupHint::draw(SDL_Renderer* r, const Settings& settings, SDL_Gamepad* p
     SDL_FRect area;
     if (!SDL_GetRenderLogicalPresentationRect(r, &area)) return false;
     bool controller = gamepad && pad;
-    auto type = controller ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN;
-    bool ps = type == SDL_GAMEPAD_TYPE_PS5 || type == SDL_GAMEPAD_TYPE_PS4;
-    std::string open = controller ? (ps ? "Touchpad" : settings.leftStickFree() ? "Left stick" :
-        settings.triggerSettings() ? "RT" : "F1") : "F1";
+    const auto type = controls::glyphType(settings.family);
+    const bool touch = controller && SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD);
+    const auto pair = controls::pairName(settings.family);
+    std::string open = controller ? (touch ? "Touchpad" : pair) : "F1";
     std::string exit;
     if (!controller) exit = settings.exitKey == SDL_SCANCODE_ESCAPE ? "Esc" : SDL_GetScancodeName(settings.exitKey);
-    else if (settings.effectiveExit(SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD)) == Settings::rightTrigger)
-        exit = ps ? "R2" : "RT";
-    else if (settings.exitPad < 0) {
-        if (settings.exitPad == Settings::leftTrigger) exit = ps ? "L2" : "LT";
-        else exit = ps ? "R2" : "RT";
-    }
+    else if (!touch && settings.exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD) exit = pair;
+    else if (settings.exitPad < 0) exit = settings.triggerName(settings.exitPad);
     // Draw at output resolution so tiny GB frames don't enlarge the hint text.
     bool showSpeed = controller ? settings.speedPad != SDL_GAMEPAD_BUTTON_INVALID :
         settings.speedKey != SDL_SCANCODE_UNKNOWN;
     std::string speed;
     if (!controller) speed = SDL_GetScancodeName(settings.speedKey);
-    else if (settings.speedPad == Settings::rightTrigger) speed = ps ? "R2" : "RT";
-    else if (settings.speedPad == Settings::leftTrigger) speed = ps ? "L2" : "LT";
+    else if (settings.speedPad < 0) speed = settings.triggerName(settings.speedPad);
     int label = 30 + 8 * int(std::max({open.size(), exit.empty() ? size_t(14) : exit.size(),
         speed.empty() && showSpeed ? size_t(14) : speed.size()}));
     int width = label + (showSpeed ? 108 : controller ? 102 : 78);
@@ -621,7 +628,7 @@ bool StartupHint::draw(SDL_Renderer* r, const Settings& settings, SDL_Gamepad* p
         cachedPad = controller;
         cachedType = type;
         if (!ui::paint(panel, scale, [&](ui::Canvas& canvas) {
-            if (controller && ps) glyph(canvas,type,SDL_GAMEPAD_BUTTON_TOUCHPAD,8,9);
+            if (touch) glyph(canvas,type,SDL_GAMEPAD_BUTTON_TOUCHPAD,8,9);
             else badge(canvas, 8, 9, open);
             if (exit.empty()) glyph(canvas, type, static_cast<SDL_GamepadButton>(settings.exitPad), 8, 29);
             else badge(canvas, 8, 29, exit);
@@ -678,7 +685,9 @@ bool Menu::draw(SDL_Renderer* r, SDL_Gamepad* pad, SDL_Texture** cache) const {
 }
 
 void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
-    auto type = pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_PS5;
+    const auto type = controls::glyphType(draft.family);
+    const auto acceptButton = controls::confirm(draft.family);
+    const auto cancelButton = controls::cancel(draft.family);
     const int rows = page ? int(draft.keys.size()) : optionCount(draft);
     const int resetRow = rows + (page ? 2 : 1);
     auto text = [&r](int x, int y, std::string line, bool mint = false) {
@@ -713,8 +722,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         }
         text(24,278,notice.substr(0,53),true);
         if (gamepad) {
-            glyph(r,type,SDL_GAMEPAD_BUTTON_SOUTH,24,313);
-            glyph(r,type,SDL_GAMEPAD_BUTTON_EAST,314,313);
+            glyph(r,type,acceptButton,24,313);
+            glyph(r,type,cancelButton,314,313);
         } else { badge(r,24,313,"Enter"); badge(r,314,313,"Esc"); }
         text(86,313,editingCodes ? "Save" : "Select");
         text(364,313,editingCodes ? "Cancel" : "Back");
@@ -740,8 +749,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             else if (i == 3) value = draft.speedIndicator ? "On" : "Off";
             else if (i == 4) value = draft.speedKey ? SDL_GetScancodeName(draft.speedKey) : "Unassigned";
             else if (i == 5) {
-                if (draft.speedPad == Settings::rightTrigger) badge(r,280,y,"R2");
-                else if (draft.speedPad == Settings::leftTrigger) badge(r,280,y,"L2");
+                if (draft.speedPad <= Settings::leftTrigger) badge(r,280,y,draft.triggerName(draft.speedPad));
                 else if (draft.speedPad >= 0) glyph(r,type,static_cast<SDL_GamepadButton>(draft.speedPad),280,y);
                 else value = "Unassigned";
             }
@@ -749,9 +757,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         }
         text(24,270,!notice.empty() ? notice : "1.5x to 8x in 0.5x steps. Unlimited mutes audio.",true);
         if (gamepad) {
-            glyph(r,type,SDL_GAMEPAD_BUTTON_SOUTH,24,313);
-            if (capturing) badge(r,342,313,draft.leftStickFree() ? "L3" : "Esc");
-            else glyph(r,type,SDL_GAMEPAD_BUTTON_EAST,342,313);
+            glyph(r,type,acceptButton,24,313);
+            if (capturing) badge(r,342,313,draft.leftStickFree() ? (draft.family == controls::Layout::PlayStation ? "L3" : "LS") : "Esc");
+            else glyph(r,type,cancelButton,342,313);
         } else {
             badge(r,24,313,"Enter");
             badge(r,342,313,"Esc");
@@ -813,9 +821,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             if (row == i && capturing) text(280,y,"Press a binding...",true);
             else if (page == 1) text(280,y,SDL_GetScancodeName(draft.exitKey),row == i);
             else if (pad && !SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD) &&
-                     draft.effectiveExit(false) == Settings::rightTrigger) badge(r,280,y,"RT");
+                     draft.exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD) badge(r,280,y,controls::pairName(draft.family));
             else if (draft.exitPad < 0)
-                badge(r,280,y,draft.exitPad == Settings::leftTrigger ? "L2" : "R2");
+                badge(r,280,y,draft.triggerName(draft.exitPad));
             else glyph(r,type,static_cast<SDL_GamepadButton>(draft.exitPad),280,y);
         }
         if (i >= rows) continue;
@@ -857,8 +865,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             text(32,148,(slot ? "Slot " + std::to_string(slot) : "Quick") + " / " + stateTimes[slot],true);
             text(32,190,store ? (empty ? "Capture this moment in the selected slot." :
                 "The previous state in this slot will be lost.") : "Current unsaved progress will be lost.");
-            prompt(32,262,SDL_GAMEPAD_BUTTON_SOUTH,"Enter",store ? "Save" : "Load");
-            prompt(300,262,SDL_GAMEPAD_BUTTON_EAST,"Esc","Cancel");
+            prompt(32,262,acceptButton,"Enter",store ? "Save" : "Load");
+            prompt(300,262,cancelButton,"Esc","Cancel");
             return;
         }
         if (confirmSwitch) {
@@ -868,8 +876,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 (names[target].empty() ? "New profile" : names[target]), true);
             text(32, 190, "The game will restart.");
             text(32, 208, "Unsaved progress will be lost.");
-            prompt(32,262,SDL_GAMEPAD_BUTTON_SOUTH,"Enter","Confirm");
-            prompt(300,262,SDL_GAMEPAD_BUTTON_EAST,"Esc","Cancel");
+            prompt(32,262,acceptButton,"Enter","Confirm");
+            prompt(300,262,cancelButton,"Esc","Cancel");
             return;
         }
         if (renaming) {
@@ -887,7 +895,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 else text(x,y,std::string(1,characterAt(i,lowercase)),i == character);
             }
             if (gamepad) {
-                prompt(24,244,SDL_GAMEPAD_BUTTON_SOUTH,"","Add");
+                prompt(24,244,acceptButton,"","Add");
                 prompt(158,244,SDL_GAMEPAD_BUTTON_NORTH,"","Delete");
                 glyph(r,type,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,310,244);
                 text(352,244,"Case");
@@ -898,7 +906,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 prompt(24,314,SDL_GAMEPAD_BUTTON_START,"Enter","Save name");
             }
             text(24,278,notice.empty() ? "Use up to 22 characters." : notice,true);
-            prompt(316,314,SDL_GAMEPAD_BUTTON_EAST,"Esc","Cancel");
+            prompt(316,314,cancelButton,"Esc","Cancel");
             return;
         }
         bool profiles = pending == SaveAction::Switch;
@@ -939,8 +947,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             "Confirm to overwrite the selected state.";
         else help = stateTimes[slot] == "Empty" ? "Choose a slot with a saved state." : "Loading replaces the current session.";
         text(24,267,notice.empty() ? help : notice.substr(0,53),true);
-        prompt(24,313,SDL_GAMEPAD_BUTTON_SOUTH,"Enter",restore ? "Confirm" : "Select");
-        prompt(315,313,SDL_GAMEPAD_BUTTON_EAST,"Esc","Cancel");
+        prompt(24,313,acceptButton,"Enter",restore ? "Confirm" : "Select");
+        prompt(315,313,cancelButton,"Esc","Cancel");
         return;
     }
     if (confirmExit || confirmRestart || confirmShortcut) {
@@ -951,8 +959,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(48,148,confirmShortcut ? "Launch this game with profile " + std::to_string(profile) + "." :
             confirmRestart ? "Unsaved game progress will be lost." : "Unsaved progress and settings will be lost.");
         if (gamepad) {
-            glyph(r,type,SDL_GAMEPAD_BUTTON_SOUTH,48,186);
-            glyph(r,type,SDL_GAMEPAD_BUTTON_EAST,280,186);
+            glyph(r,type,acceptButton,48,186);
+            glyph(r,type,cancelButton,280,186);
         } else {
             badge(r,48,186,"Enter");
             badge(r,280,186,"Esc");
@@ -991,15 +999,15 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
     else if (page && row == rows) text(24,282,page == 2 ? "Hold for 1 second to open the exit prompt." :
         "Press during gameplay to open the exit prompt.",true);
     else if (page && draft.isDS()) text(24,282,page == 2 ?
-        "Stylus: Right stick + unassigned L2." : "F2: Swap screens    F3: Hold to blow into mic",true);
+        std::string("Stylus: Right stick + unassigned ") + draft.triggerName(Settings::leftTrigger) + "." : "F2: Swap screens    F3: Hold to blow into mic",true);
     else if (page) text(24, 282, "Assigning a used button swaps the two bindings.", true);
     if (capturing) {
-        badge(r, 24, 317, gamepad && draft.leftStickFree() ? "L3" : "Esc");
+        badge(r, 24, 317, gamepad && draft.leftStickFree() ? (draft.family == controls::Layout::PlayStation ? "L3" : "LS") : "Esc");
         text(72, 317, "Cancel binding");
     } else if (gamepad) {
-        glyph(r, type, SDL_GAMEPAD_BUTTON_SOUTH, 24, 317);
+        glyph(r, type, acceptButton, 24, 317);
         text(54, 317, "Select");
-        glyph(r, type, SDL_GAMEPAD_BUTTON_EAST, 320, 317);
+        glyph(r, type, cancelButton, 320, 317);
         text(350, 317, "Save and exit");
     } else {
         badge(r, 24, 317, "Enter");

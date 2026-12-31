@@ -2,6 +2,8 @@
 #include "core.hpp"
 #include <SDL3/SDL.h>
 #include <array>
+#include <map>
+#include "../shared/controller.hpp"
 
 struct DsDisplay {
     int layout = 0, gap = 0;
@@ -11,15 +13,42 @@ struct DsDisplay {
     void save(const std::filesystem::path&) const;
 };
 
-struct Settings {
+struct PadBindings {
+    int exitPad = SDL_GAMEPAD_BUTTON_TOUCHPAD;
+    int speedPad = SDL_GAMEPAD_BUTTON_LEFT_STICK;
+    SDL_GamepadButton shotPad = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+    std::vector<SDL_GamepadButton> buttons{
+        SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
+        SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+        SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+        SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER};
+
+    PadBindings(bool ds, controls::Layout family) {
+        buttons[A] = controls::confirm(family);
+        buttons[B] = controls::cancel(family);
+        if (ds) {
+            buttons.insert(buttons.end(), {SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST});
+            if (family == controls::Layout::Xbox) std::swap(buttons[DsX], buttons[DsY]);
+        }
+    }
+    bool operator==(const PadBindings&) const = default;
+};
+
+struct Settings : PadBindings {
+    controls::Layout family;
+    std::map<controls::Layout, PadBindings> inactive;
+    void useLayout(controls::Layout next) {
+        if (family == next) return;
+        inactive.insert_or_assign(family, static_cast<const PadBindings&>(*this));
+        auto previous = inactive.extract(next);
+        static_cast<PadBindings&>(*this) = previous.empty() ? PadBindings(isDS(),next) : previous.mapped();
+        family = next;
+    }
     DsDisplay screens;
     static constexpr int leftTrigger = -2, rightTrigger = -3;
     SDL_Scancode exitKey = SDL_SCANCODE_ESCAPE;
-    int exitPad = SDL_GAMEPAD_BUTTON_TOUCHPAD;
     SDL_Scancode speedKey = SDL_SCANCODE_SPACE;
-    int speedPad = SDL_GAMEPAD_BUTTON_LEFT_STICK;
     SDL_Scancode shotKey = SDL_SCANCODE_F12;
-    SDL_GamepadButton shotPad = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
     int speedSteps = 6; // half-speed units, zero is uncapped
     bool toggleSpeed = true, speedAudio = true, speedIndicator = true;
     bool keepPitch = true;
@@ -43,29 +72,21 @@ struct Settings {
         SDL_SCANCODE_X, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_RETURN,
         SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
         SDL_SCANCODE_Z, SDL_SCANCODE_A, SDL_SCANCODE_S};
-    std::vector<SDL_GamepadButton> buttons{
-        SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
-        SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN,
-        SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
-        SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER};
 
-    bool triggerSettings() const {
-        return !leftStickFree() && exitPad != rightTrigger && speedPad != rightTrigger;
-    }
-    int effectiveExit(bool touchpad) const {
-        return !touchpad && exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD && triggerSettings()
-            ? rightTrigger : exitPad;
+    const char* triggerName(int binding) const {
+        const bool left = binding == leftTrigger;
+        if (family == controls::Layout::Nintendo) return left ? "ZL" : "ZR";
+        if (family == controls::Layout::PlayStation) return left ? "L2" : "R2";
+        return left ? "LT" : "RT";
     }
     bool leftStickFree() const {
         constexpr auto stick = SDL_GAMEPAD_BUTTON_LEFT_STICK;
         for (auto b : buttons) if (b == stick) return false;
         return exitPad != stick && speedPad != stick && shotPad != stick;
     }
-    Settings(bool ds = false) {
-        if (ds) {
-            keys.insert(keys.end(), {SDL_SCANCODE_C, SDL_SCANCODE_V});
-            buttons.insert(buttons.end(), {SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST});
-        }
+    Settings(bool ds = false, controls::Layout layout = controls::Layout::PlayStation)
+        : PadBindings(ds, layout), family(layout) {
+        if (ds) keys.insert(keys.end(), {SDL_SCANCODE_C, SDL_SCANCODE_V});
     }
     bool isDS() const { return keys.size() == DsCount; }
     static Settings load(const std::filesystem::path& file, bool ds = false);
