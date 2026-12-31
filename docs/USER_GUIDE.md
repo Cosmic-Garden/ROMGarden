@@ -1,6 +1,6 @@
 # ROMGarden user guide
 
-[Download](https://github.com/Cosmic-Garden/ROMGarden/releases/latest) | [Library](#browse-the-library) | [Import and patch](#import-and-manage-a-game) | [Controls](#play-a-local-game) | [Settings](#adjust-settings) | [Saves](#profiles-states-and-recovery) | [Nintendo DS](#nintendo-ds)
+[Download](https://github.com/Cosmic-Garden/ROMGarden/releases/latest) | [Controllers](#controllers-in-v122) | [Library](#browse-the-library) | [Import and patch](#import-and-manage-a-game) | [Controls](#play-a-local-game) | [Settings](#adjust-settings) | [Saves](#profiles-states-and-recovery) | [Nintendo DS](#nintendo-ds)
 
 ## Setup and upgrades
 
@@ -12,15 +12,31 @@ To verify the download, save the matching .sha256 file from the same release. In
 
 For an upgrade, close both apps and back up the entire old folder. Extract the new ZIP over a copy of that folder. Verify your library, profiles and in-game saves before relying on the new copy. Keep the original folder for rollback. See [Quick start](../QUICKSTART.txt).
 
-## In development for v1.2.1
+## Controllers in v1.2.2
 
-This branch adds a smaller fast-forward indicator and a sort menu in grid and list views. The v1.2.0 download still has a separate **Recently played** tab.
+ROMGarden detects the first connected SDL gamepad. To switch controllers, disconnect the current one. If a game pauses, reconnect and resume with the new controller or use the keyboard. The game itself may still show the original console's button names.
+
+| Action | PlayStation with touchpad | Xbox | Nintendo Switch Pro |
+| --- | --- | --- | --- |
+| Confirm / back | Cross / Circle | A / B | A / B |
+| Library platform / view | Square / Triangle | X / Y | Y / X |
+| Library import / sort | L2 / R2 | LT / RT | ZL / ZR |
+| Favourite / refresh | Create / Options | View / Menu | Minus / Plus |
+| Change tabs | L1 / R1 | LB / RB | L / R |
+| Player settings | Click touchpad | View + Menu | Minus + Plus |
+| Fast-forward / screenshot | L3 / R3 | Press left / right stick | Press left / right stick |
+
+**Without a touchpad**, press the two small centre buttons together. On Xbox, View has overlapping rectangles and Menu has three lines. On Nintendo, use the minus and plus buttons. Generic controllers use Back and Start. Press both within 120 ms of each other. Release quickly to open Settings in a game. Hold for one second to request game exit, or two seconds to close the library. Pressing just one still performs its normal action after a short delay. On PlayStation, use the touchpad for the same actions.
+
+**Wrong prompts?** Right-click the ROMGarden tray icon and choose **Controller layout**. Select Auto, PlayStation, Xbox, Nintendo or Generic. The choice applies to the library and the next game or controller connection. It changes the layout, not the physical availability of a touchpad. The setting is stored in `Config/controller.txt`. If your device lacks a required button, use F1 or Esc on the keyboard.
+
+**Custom bindings** are saved separately for each layout under **Settings > Gamepad**. Earlier bindings are kept in the PlayStation layout. Nintendo uses A on the right and B at the bottom. Xbox uses A at the bottom and B on the right. Keyboard bindings remain shared across layouts.
 
 ## Browse the library
 
 Open **ROMGarden.exe** in the extracted folder. Opening it again restores and focuses the existing library window for that folder. The browser finds loose GB, GBC, GBA and NDS files beside it. Use **Refresh library** after adding or moving files. This rescans the local files and rebuilds the search database. For a cover, place a matching PNG or JPEG beside the ROM, such as `Orchard.png` beside `Orchard.gba`. The sprout appears when artwork is missing or unreadable. Use the adjacent grid and list icons to change views. The browser reads files locally without moving ROMs or changing saves. Click a card for details or its star to toggle a favourite. Choose **Play** to start a separate Player with the last selected profile. With a game highlighted, press **Enter** twice on the keyboard or **Cross** twice on DualSense to open details and choose Play.
 
-**Sorting in v1.2.1**
+**Sorting**
 
 Choose **All games** or **Favourites**, then open Sort with **T** on the keyboard or **R2** on DualSense. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
 
@@ -29,7 +45,7 @@ Choose **All games** or **Favourites**, then open Sort with **T** on the keyboar
 | Navigate | Arrow keys | D-pad or left stick |
 | Open details / go back | Enter / Esc | Cross / Circle |
 | Switch tabs | Q / E | L1 / R1 |
-| Sort games (v1.2.1) | T | R2 on touchpad controllers, or Square then D-pad left or right |
+| Sort games | T | R2 on touchpad controllers, or Square then D-pad left or right |
 | Toggle favourite | F | Create |
 | Switch grid/list view | V | Triangle |
 | Previous / next platform | Page Up / Page Down | Square, then D-pad and Cross |
@@ -38,7 +54,7 @@ Choose **All games** or **Favourites**, then open Sort with **T** on the keyboar
 | Import | I | L2 |
 | Open selected game screenshots | S | Press the right stick inward (R3) |
 | Open Recycle Bin | B | Press the left stick inward (L3) |
-| Exit library | Alt+F4 | Hold the touchpad (RT without a touchpad) for two seconds until the ring fills. Release early to cancel. |
+| Exit library | Alt+F4 | Hold the touchpad for two seconds until the ring fills. Release early to cancel. |
 | Search titles | / then type, Enter to finish | Use a keyboard |
 
 On a controller, hold a direction on the D-pad or tilt the left stick to scroll. Direction changes take effect without returning the stick to centre. Release held inputs after switching back to the library. Refresh keeps the selected game when it is still listed.
@@ -148,10 +164,10 @@ The core uses replacement BIOS code and cartridge-specific save sizes. Save in-g
 | A / B | Z / X | Cross / Circle (south / east) |
 | L / R | A / S | L1 / R1 |
 | Start / Select | Enter / Backspace | Options / Create |
-| Pause and configure | F1 | Touchpad click or unassigned RT on controllers without a touchpad |
+| Pause and configure | F1 | Touchpad click |
 | Take screenshot | F12 | Right-stick click (R3) |
 | Fast-forward | Space | L3 (left stick click) |
-| Exit during gameplay | Esc | Hold the touchpad for one second (free RT without a touchpad) |
+| Exit during gameplay | Esc | Hold the touchpad for one second |
 
 ## Fast-forward and direct shortcuts
 

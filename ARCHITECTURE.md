@@ -86,15 +86,15 @@ Use SDL3 gamepad mapping and separate gameplay inputs from player hotkeys. Allow
 
 | DualSense action | Preferred binding |
 | --- | --- |
-| A / B / X / Y | Cross / Circle / Square / Triangle |
+| A / B / X / Y | Cross / Circle / Triangle / Square |
 | Movement | D-pad or left stick |
 | L / R | L1 / R1 |
 | Start / Select | Options / Create |
-| Speedup / Overlay | L3 / Touchpad tap (free RT on controllers without a touchpad) |
+| Speedup / Overlay | L3 / Touchpad tap |
 | Exit Player | Hold touchpad for one second and confirm. L2 is free during gameplay. |
 | Library | L2 imports, R3 opens screenshots for the selected game, and holding the touchpad for two seconds exits. |
 
-Offer label and position presets. Verify touchpad availability and provide a fallback. On focus loss ignore keyboard and controller input and clear held actions. Proposed defaults keep gameplay and audio running when unfocused and pause/mute when minimized. Make these configurable. On active controller disconnect pause by default, notify, recognize reconnection and wait for manual resume. Allow keyboard takeover.
+In v1.2.2, select prompts and bindings by SDL controller family. Use the tray layout override when detection is inaccurate. Without a touchpad, combine Back and Start for settings and exit. Leave the right trigger available for sorting. On focus loss ignore keyboard and controller input and clear held actions. Proposed defaults keep gameplay and audio running when unfocused and pause/mute when minimized. Make these configurable. On active controller disconnect pause by default, notify, recognize reconnection and wait for manual resume. Allow keyboard takeover.
 
 ## Portable storage
 
@@ -135,7 +135,7 @@ For v1.0.0 the CMake project version supplies both executable version resources 
 
 ## Licensing
 
-From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Player](PLAYER-LICENSE.txt) uses GPL-3.0-only and builds independently of Qt. The two shared headers carry alternative grants for each executable. The launcher starts a separate process with command-line arguments. Keep emulator calls in the Player. Include the matching Player source and build instructions in portable packages. Third-party source and notice obligations are separate.
+From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Player](PLAYER-LICENSE.txt) uses GPL-3.0-only and builds independently of Qt. The shared headers carry alternative grants for each executable. The launcher starts a separate process with command-line arguments. Keep emulator calls in the Player. Include the matching Player source and build instructions in portable packages. Third-party source and notice obligations are separate.
 
 ## Proposed milestones
 
