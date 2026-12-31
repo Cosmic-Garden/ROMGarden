@@ -248,13 +248,13 @@ void Catalog::refresh() {
     results.clear();
     QSqlQuery q(db);
     q.prepare("SELECT id,title,platform,cover,played,favourite,source,available FROM games "
-              "WHERE instr(search,?) AND (?='' OR platform=?) AND (?!=1 OR favourite) AND (?!=2 OR played>0) "
+              "WHERE instr(search,?) AND (?='' OR platform=?) AND (?!=1 OR favourite) "
               "ORDER BY CASE WHEN ?=0 THEN max(played,added) END DESC, CASE WHEN ?=2 THEN search END DESC, search,id");
     q.addBindValue(queryText.isEmpty() ? QStringLiteral("") : queryText);
     auto type = system.isEmpty() ? QStringLiteral("") : system;
     q.addBindValue(type);
     q.addBindValue(type);
-    for (int i=0; i<2; ++i) q.addBindValue(section);
+    q.addBindValue(section);
     q.addBindValue(order);
     q.addBindValue(order);
     if (q.exec()) while (q.next()) {

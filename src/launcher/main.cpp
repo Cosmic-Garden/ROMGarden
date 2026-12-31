@@ -362,6 +362,15 @@ int main(int argc, char** argv) {
         auto joystick = SDL_GetGamepadJoystick(pad);
         auto sample = [&] { SDL_UpdateGamepads(); controller.dispatch(view, pad); };
         sample();
+        for (auto shoulder : {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}) {
+            for (int expected : {1, 0}) {
+                SDL_SetJoystickVirtualButton(joystick, shoulder, true);
+                sample();
+                ok &= view.rootObject()->property("section").toInt() == expected;
+                SDL_SetJoystickVirtualButton(joystick, shoulder, false);
+                sample();
+            }
+        }
         for (auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) {
             SDL_SetJoystickVirtualAxis(joystick,axis,32767);
             sample();

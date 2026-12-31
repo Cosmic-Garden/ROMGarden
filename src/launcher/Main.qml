@@ -166,8 +166,8 @@ Rectangle {
         case Qt.Key_B: bin.open(); break
         case Qt.Key_V: list = !list; break
         case Qt.Key_F5: rebuild(); break
-        case Qt.Key_Q: choose((section+2)%3); break
-        case Qt.Key_E: choose((section+1)%3); break
+        case Qt.Key_Q:
+        case Qt.Key_E: choose(1 - section); break
         case Qt.Key_T: openPlatforms(true); break
         case Qt.Key_P: openPlatforms(); break
         case Qt.Key_PageUp: selectPlatform((platform+systems.length-1)%systems.length); break
@@ -458,7 +458,7 @@ Rectangle {
     Row {
         x: 32; y: 112; spacing: 8
         Repeater {
-            model: ["All games", "Favourites", "Recently played"]
+            model: ["All games", "Favourites"]
             Button {
                 required property int index
                 required property string modelData
@@ -640,7 +640,7 @@ Rectangle {
         Label {
             anchors.centerIn: parent; visible: !grid.count
             text: search.text || root.platform ? "No matching games" : root.section === 1 ? "Star a game to add it here" :
-                root.section === 2 ? "No recent games" : "Choose Import or drop a ROM, patch or folder here."
+                "Choose Import or drop a ROM, patch or folder here."
             color: root.quiet
         }
     }

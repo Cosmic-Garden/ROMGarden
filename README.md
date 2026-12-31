@@ -33,7 +33,7 @@ Open **ROMGarden.exe** in the extracted folder. Opening it again restores and fo
 | Library action | Keyboard | DualSense |
 | --- | --- | --- |
 | Navigate and inspect | Arrows, Enter, Esc | D-pad or left stick, Cross, Circle |
-| All games, Favourites, Recently played | Q / E | L1 / R1 |
+| All games, Favourites | Q / E | L1 / R1 |
 | Sort games | T | R2 on touchpad controllers, or Square then D-pad left or right |
 | Favourite, grid/list | F, V | Create, Triangle |
 | Previous / next platform | Page Up / Page Down | Square, then D-pad and Cross |
@@ -102,7 +102,7 @@ For an optional library entry, create a subfolder like `Library/Orchard` with a 
 }
 ```
 
-Keep IDs unique and stable. Cover (PNG or JPEG) and ISO date are optional. Missing ROMs are flagged. Conflicting IDs are skipped. Loose files use their filename for favourites and the last Player profile selection as a recency estimate. Grid and list share a sort menu. Recently played puts the newest play or addition first, using the creation time of the library folder or loose file for additions. The Recently played tab still filters out unplayed games. Title A–Z and Z–A are also available. The launcher remembers the last sort in `Config/library.json` and defaults to Recently played. The browser rebuilds `Data/library.db` from local files and `Config/favourites.json` on startup.
+Keep IDs unique and stable. Cover (PNG or JPEG) and ISO date are optional. Missing ROMs are flagged. Conflicting IDs are skipped. Loose files use their filename for favourites and the last Player profile selection as a recency estimate. Grid and list share a sort menu. Recently played puts the newest play or addition first, using the creation time of the library folder or loose file for additions. The All games tab includes unplayed games in every sort order. Title A–Z and Z–A are also available. The launcher remembers the last sort in `Config/library.json` and defaults to Recently played. The browser rebuilds `Data/library.db` from local files and `Config/favourites.json` on startup.
 
 ## Local artwork
 

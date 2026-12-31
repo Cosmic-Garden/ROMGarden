@@ -50,8 +50,8 @@ int main(int argc, char** argv) {
         library.favourite(item["id"].toString());
         library.filter("", "", 1);
         CHECK(library.games().size() == 1);
-        library.filter("", "", 2);
-        CHECK(library.games().size() == 1);
+        library.filter("", "", 0);
+        CHECK(library.games().size() == 3);
         library.filter("", "GB", 0);
         CHECK(library.games().size() == 1);
         item = library.games().first().toMap();
