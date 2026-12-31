@@ -224,6 +224,14 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        auto formattedTime = [&](int minutes) {
+            QVariant result;
+            QMetaObject::invokeMethod(view.rootObject(),"playTime",Q_RETURN_ARG(QVariant,result),
+                                      Q_ARG(QVariant,QVariant(minutes)));
+            return result.toString();
+        };
+        ok &= formattedTime(0) == "0M" && formattedTime(59) == "59M"
+            && formattedTime(60) == "1H 0M" && formattedTime(62) == "1H 2M";
         // The artwork checks below target the alphabetically first fixture.
         key(Qt::Key_P);
         key(Qt::Key_Left);

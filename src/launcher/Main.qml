@@ -8,7 +8,7 @@ Rectangle {
     readonly property color mint: "#85e0b2"
     readonly property color quiet: "#a5b4c9"
     function playTime(minutes) {
-        return minutes >= 60 ? Math.floor(minutes/60) + "h " + minutes%60 + "m" : minutes + "m"
+        return minutes >= 60 ? Math.floor(minutes/60) + "H " + minutes%60 + "M" : minutes + "M"
     }
     property int section: 0
     property int platform: 0
@@ -603,13 +603,29 @@ Rectangle {
                     }
                 }
                 Label {
-                    x: root.list ? 76 : 16; y: root.list ? 7 : 170; width: parent.width-x-44
+                    x: root.list ? 76 : 16; y: root.list ? 7 : 170; width: (root.list ? duration.x-12 : favourite.x)-x
                     text: card.modelData.title; font.pixelSize: 17; font.weight: Font.DemiBold
                 }
                 Label {
                     x: root.list ? 76 : 16; y: root.list ? 32 : 198; color: root.quiet
-                    width: parent.width-x-20; font.pixelSize: 13
-                    text: card.modelData.platform + "   ·   " + (!card.modelData.available ? "Missing ROM" : card.modelData.minutes ? root.playTime(card.modelData.minutes) + " played" : card.modelData.played || card.modelData.source)
+                    width: (root.list ? duration.x-12 : parent.width-20)-x; font.pixelSize: 13
+                    text: card.modelData.platform + "   ·   " + (!card.modelData.available ? "Missing ROM" : card.modelData.played || card.modelData.source)
+                }
+                Rectangle {
+                    id: duration
+                    objectName: "cardPlaytime"
+                    width: timeLabel.implicitWidth + (root.list ? 0 : 14)
+                    height: 24; radius: 6
+                    x: (root.list ? favourite.x-12 : art.x+art.width-8)-width
+                    y: root.list ? (parent.height-height)/2 : art.y+8
+                    color: root.list ? "transparent" : "#df10151f"
+                    Label {
+                        id: timeLabel
+                        anchors.centerIn: parent
+                        text: root.playTime(card.modelData.minutes)
+                        font.pixelSize: root.list ? 15 : 13
+                        font.weight: Font.DemiBold
+                    }
                 }
                 MouseArea {
                     id: hover
@@ -617,6 +633,7 @@ Rectangle {
                     onClicked: { root.forceActiveFocus(); grid.currentIndex = card.index; root.details = true }
                 }
                 Item {
+                    id: favourite
                     objectName: "favouriteButton"
                     width: 36; height: 36
                     anchors.right: parent.right; anchors.rightMargin: 8
