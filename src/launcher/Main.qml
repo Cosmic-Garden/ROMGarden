@@ -46,6 +46,14 @@ Rectangle {
         if (width < 950) return sort ? ["Recent", "A–Z", "Z–A"][i] : (i ? systems[i] : "All")
         return sort ? orders[i] : systems[i]
     }
+    function selectUnderPointer(point) {
+        if (details || importing || platformOpen || bin.visible || grid.moving) return
+        const local = grid.mapFromItem(root, point.x, point.y)
+        if (!grid.contains(local)) return
+        const pos = grid.contentItem.mapFromItem(root, point.x, point.y)
+        const card = grid.itemAt(pos.x, pos.y)
+        if (card && card.containsTile(pos)) grid.currentIndex = card.index
+    }
     function openPlatforms(sort = false) {
         sorting = sort
         highlighted = sort ? sortOrder : platform
@@ -577,12 +585,15 @@ Rectangle {
             required property var modelData
             required property int index
             width: grid.cellWidth; height: grid.cellHeight
+            function containsTile(pos) {
+                return tile.contains(tile.mapFromItem(grid.contentItem, pos.x, pos.y))
+            }
             Rectangle {
                 id: tile
                 anchors.fill: parent; anchors.margins: 8; radius: 12
                 color: "#1b2533"
                 border.width: 2
-                border.color: card.GridView.isCurrentItem ? root.mint : hover.containsMouse ? "#637e98" : "transparent"
+                border.color: card.GridView.isCurrentItem ? root.mint : "transparent"
                 Rectangle {
                     id: art
                     x: 6; y: 6; width: root.list ? 52 : parent.width-12; height: root.list ? 48 : 154

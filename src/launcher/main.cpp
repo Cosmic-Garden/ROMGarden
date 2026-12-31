@@ -232,6 +232,35 @@ int main(int argc, char** argv) {
         };
         ok &= formattedTime(0) == "0m" && formattedTime(59) == "59m"
             && formattedTime(60) == "1h 0m" && formattedTime(62) == "1h 2m";
+        auto libraryGrid = view.rootObject()->findChild<QQuickItem*>("libraryGrid");
+        if (!libraryGrid) { app.exit(15); return; }
+        auto movePointer = [&](QPointF pos) {
+            QMouseEvent motion(QEvent::MouseMove,pos,view.mapToGlobal(pos.toPoint()),
+                               Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+            QCoreApplication::sendEvent(&view,&motion);
+        };
+        auto expectSelection = [&](int expected, const char* step) {
+            const int actual = libraryGrid->property("currentIndex").toInt();
+            if (actual != expected) {
+                qWarning("%s: expected card %d, got %d",step,expected,actual);
+                ok = false;
+            }
+        };
+        const auto second = libraryGrid->mapToScene(QPointF(
+            libraryGrid->property("cellWidth").toReal()+40,40));
+        movePointer(second);
+        expectSelection(1,"grid hover");
+        view.rootObject()->setProperty("controller",true);
+        key(Qt::Key_Left);
+        movePointer(second);
+        expectSelection(0,"stationary mouse");
+        key(Qt::Key_V);
+        QMetaObject::invokeMethod(libraryGrid,"forceLayout");
+        movePointer(libraryGrid->mapToScene(QPointF(40,libraryGrid->property("cellHeight").toReal()+30)));
+        expectSelection(1,"list hover");
+        key(Qt::Key_Up);
+        key(Qt::Key_V);
+        QMetaObject::invokeMethod(libraryGrid,"forceLayout");
         // The artwork checks below target the alphabetically first fixture.
         key(Qt::Key_P);
         key(Qt::Key_Left);
