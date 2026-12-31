@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Package, [string]$QtSdk)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $Package).Path
 foreach ($file in 'Licenses/inih.txt','Licenses/blip_buf-LGPL-2.1.txt','Licenses/mGBA-components.txt',
-    'Licenses/mGBA.txt','Licenses/SDL3.txt','Licenses/json.txt','Licenses/libretro.h',
+    'Licenses/mGBA.txt','Licenses/SDL3.txt','Licenses/json.txt','Licenses/liblzma.txt','Licenses/libretro.h',
     'Licenses/LGPL-3.0-only.txt','Licenses/GPL-3.0-only.txt','Licenses/THIRD_PARTY.md',
     'CoreSource/mgba/CMakeLists.txt','CoreSource/mgba/src/platform/test/CMakeLists.txt',
     'CoreSource/mgba/src/platform/libretro/libretro.c','CoreSource/mgba/src/third-party/inih/ini.c',

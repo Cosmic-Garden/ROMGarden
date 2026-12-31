@@ -35,6 +35,15 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         Save save(game, 1, version);
         save.restore(core.saveRam());
         save.remember();
+        std::ofstream(first/"cheats.json") << "{\"profile\":1,\"rom\":\"" << game.filename().string()
+            << "\",\"codes\":\"82000000 0001\"}";
+        auto groups = save.cheatGroups();
+        EXPECT(groups[0].codes == "82000000 0001" && !groups[0].enabled);
+        groups[4] = {"Alternate","82000002 0002",true};
+        save.saveCheats(groups);
+        auto reopened = save.cheatGroups();
+        EXPECT(reopened[0].codes == groups[0].codes && reopened[4].name == "Alternate");
+        EXPECT(!reopened[4].enabled && reopened[4].codes == groups[4].codes);
         save.renameProfile(1, "First");
         save.renameProfile(2, "Second");
         EXPECT(save.profileName(1) == "First" && save.profileName(2) == "Second");

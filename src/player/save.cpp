@@ -106,18 +106,35 @@ void Save::remember() const {
 
 Save::~Save() { CloseHandle(lock); }
 
-std::string Save::cheatCodes() const {
+CheatGroups Save::cheatGroups() const {
+    CheatGroups groups{};
     const auto path = folder / "cheats.json";
-    if (!fs::exists(path)) return {};
-    auto data = Json::parse(readBytes(path,16384));
+    if (!fs::exists(path)) return groups;
+    auto data = Json::parse(readBytes(path,128*1024));
     if (data.at("rom") != game.filename().string() || data.at("profile") != profile)
         throw std::runtime_error("Cheats belong to another ROM or profile.");
-    return data.at("codes").get<std::string>();
+    if (!data.contains("groups")) {
+        groups[0].codes = data.at("codes").get<std::string>();
+    } else {
+        const auto& list = data.at("groups");
+        if (!list.is_array() || list.size() > groups.size())
+            throw std::runtime_error("Unsupported cheat group list.");
+        for (size_t i=0; i<list.size(); ++i) {
+            groups[i].name = list[i].at("name").get<std::string>();
+            groups[i].codes = list[i].at("codes").get<std::string>();
+        }
+    }
+    for (const auto& g : groups)
+        if (g.name.size() > 22 || g.codes.size() > 4096)
+            throw std::runtime_error("Invalid cheat group.");
+    return groups;
 }
 
-void Save::saveCheats(const std::string& codes) const {
+void Save::saveCheats(const CheatGroups& groups) const {
+    auto list = Json::array();
+    for (const auto& g : groups) list.push_back({{"name",g.name},{"codes",g.codes}});
     atomicWrite(folder/"cheats.json",Json{{"profile",profile},{"rom",game.filename().string()},
-        {"codes",codes}}.dump(2));
+        {"groups",list}}.dump(2));
 }
 
 std::string Save::profileName(int id) const {

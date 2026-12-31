@@ -91,7 +91,7 @@ auto importStep(const QString& message, Work work) {
 }
 
 const QString roms = "Game Boy and Nintendo DS ROMs (*.gb *.gbc *.gba *.nds)";
-const QString patches = "Local patches (*.ips *.bps *.ups)";
+const QString patches = "Local patches (*.ips *.bps *.ups *.xdelta *.xdelta3 *.vcdiff *.vcd)";
 
 bool confirm(QString title, QString message) {
     QMessageBox box(QMessageBox::Question,title,{},QMessageBox::Yes | QMessageBox::Cancel);
@@ -263,7 +263,7 @@ bool Actions::run(QString action, QString id, QUrl dropped) {
             }
             return changed;
         }
-        if (action == "patched" || QStringList{"ips","bps","ups"}.contains(QFileInfo(input).suffix().toLower())) {
+        if (action == "patched" || QStringList{"ips","bps","ups","xdelta","xdelta3","vcdiff","vcd"}.contains(QFileInfo(input).suffix().toLower())) {
             if (input.isEmpty()) input = QFileDialog::getOpenFileName(nullptr,"Choose patch",{},patches);
             if (input.isEmpty()) return false;
             return importOne(QFileDialog::getOpenFileName(nullptr,"Choose original base ROM",{},roms),input);
