@@ -81,6 +81,7 @@ public:
         int y = SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFTY);
         int key = 0;
         if (SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > (held ? 8000 : 16000)) key = Qt::Key_I;
+        else if (touch && SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > (held ? 8000 : 16000)) key = Qt::Key_T;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -20000) key = Qt::Key_Left;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > 20000) key = Qt::Key_Right;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_UP) || y < -20000) key = Qt::Key_Up;
@@ -369,6 +370,12 @@ int main(int argc, char** argv) {
                 key(Qt::Key_Escape);
                 sample();
                 ok &= !view.rootObject()->property("importing").toBool();
+            } else if (SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
+                ok &= view.rootObject()->property("platformOpen").toBool();
+                ok &= view.rootObject()->property("sorting").toBool();
+                sample();
+                ok &= view.rootObject()->property("platformOpen").toBool();
+                key(Qt::Key_Escape);
             }
             SDL_SetJoystickVirtualAxis(joystick,axis,-32768);
             sample();

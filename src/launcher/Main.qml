@@ -468,6 +468,7 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 32; y: 112; spacing: 6; z: 1
         Button {
             id: sortButton
+            PadHint { symbol: "R2"; visible: root.controller && root.hasTouchpad }
             width: root.width < 950 ? 96 : 172
             tip: "Sort by last play or import, or by title"; shortcut: "T"
             caption: (root.width < 950 ? ["Recent", "A–Z", "Z–A"][root.sortOrder] : root.orders[root.sortOrder]) + "     "

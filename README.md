@@ -34,7 +34,7 @@ Open **ROMGarden.exe** in the extracted folder. Opening it again restores and fo
 | --- | --- | --- |
 | Navigate and inspect | Arrows, Enter, Esc | D-pad or left stick, Cross, Circle |
 | All games, Favourites, Recently played | Q / E | L1 / R1 |
-| Sort games | T | Square, then D-pad left or right |
+| Sort games | T | R2 on touchpad controllers, or Square then D-pad left or right |
 | Favourite, grid/list | F, V | Create, Triangle |
 | Previous / next platform | Page Up / Page Down | Square, then D-pad and Cross |
 | Open platform dropdown, refresh | P, F5 | Square, Options |
