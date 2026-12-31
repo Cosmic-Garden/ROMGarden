@@ -230,8 +230,8 @@ int main(int argc, char** argv) {
                                       Q_ARG(QVariant,QVariant(minutes)));
             return result.toString();
         };
-        ok &= formattedTime(0) == "0M" && formattedTime(59) == "59M"
-            && formattedTime(60) == "1H 0M" && formattedTime(62) == "1H 2M";
+        ok &= formattedTime(0) == "0m" && formattedTime(59) == "59m"
+            && formattedTime(60) == "1h 0m" && formattedTime(62) == "1h 2m";
         // The artwork checks below target the alphabetically first fixture.
         key(Qt::Key_P);
         key(Qt::Key_Left);

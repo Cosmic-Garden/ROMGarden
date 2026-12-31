@@ -8,7 +8,7 @@ Rectangle {
     readonly property color mint: "#85e0b2"
     readonly property color quiet: "#a5b4c9"
     function playTime(minutes) {
-        return minutes >= 60 ? Math.floor(minutes/60) + "H " + minutes%60 + "M" : minutes + "M"
+        return minutes >= 60 ? Math.floor(minutes/60) + "h " + minutes%60 + "m" : minutes + "m"
     }
     property int section: 0
     property int platform: 0
