@@ -1,7 +1,14 @@
 #pragma once
 #include <filesystem>
 #include <span>
+#include <cstdint>
+#include <string>
 #include <vector>
+
+struct StatePreview {
+    int width{}, height{};
+    std::vector<uint16_t> pixels;
+};
 
 class Save {
 public:
@@ -19,7 +26,11 @@ public:
     ~Save();
     void restore(std::span<char> ram);
     void flush(std::span<char> ram);
-    void writeState(int slot, std::span<const char> bytes);
+    void recordPlay(uint64_t milliseconds);
+    uint64_t playtime(int id) const;
+    void writeState(int slot, std::span<const char> bytes,
+                    std::span<const uint16_t> frame = {}, unsigned width = 0, unsigned height = 0);
+    StatePreview preview(int slot) const;
     std::vector<char> readState(int slot) const;
     std::string stateTime(int slot) const;
     std::vector<std::string> backups() const;
@@ -31,7 +42,8 @@ private:
     std::filesystem::path game, folder;
     std::string version;
     std::filesystem::path statePath(int slot) const;
-    void pack(const std::filesystem::path& path, std::span<const char> bytes, bool state) const;
+    void pack(const std::filesystem::path& path, std::span<const char> bytes, bool state,
+              const std::string& previewId = {}) const;
     std::vector<char> unpack(const std::filesystem::path& path, bool state) const;
     std::filesystem::path file;
     void* lock;

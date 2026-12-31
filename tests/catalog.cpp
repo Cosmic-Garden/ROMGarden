@@ -1,4 +1,5 @@
 #include "catalog.hpp"
+#include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QFile>
 #include <QTemporaryDir>
@@ -25,6 +26,10 @@ int main(int argc, char** argv) {
     CHECK(write("Library/D/game.json",R"({"id":"1","title":"Duplicate","rom":"test.gb"})"));
     CHECK(write("outside.png","fixture"));
     CHECK(write("Wild%flower.gbc","fixture"));
+    const auto sha = QCryptographicHash::hash("fixture",QCryptographicHash::Sha256).toHex();
+    const QString stats = "Data/"+QString::fromLatin1(sha)+"/Profiles/default";
+    CHECK(root.mkpath(stats));
+    CHECK(write(stats+"/profile.json",QByteArray("{\"id\":1,\"playedMs\":125000,\"rom\":\"")+sha+"\"}"));
     {
         Catalog library(dir.path());
         CHECK(library.games().size() == 2);
@@ -59,6 +64,7 @@ int main(int argc, char** argv) {
         library.filter("%","",0);
         CHECK(library.games().size() == 1);
         CHECK(library.games().first().toMap()["cover"].toUrl().isEmpty());
+        CHECK(library.games().first().toMap()["minutes"].toInt() == 2);
         CHECK(write("Wild%flower.png","fixture"));
         library.rebuild();
         CHECK(library.games().size() == 1);

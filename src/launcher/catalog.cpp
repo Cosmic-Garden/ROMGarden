@@ -31,6 +31,19 @@ QString localFile(const QDir& dir, QString name) {
     return file.absoluteFilePath();
 }
 
+qint64 playMinutes(const QString& data) {
+    if (data.isEmpty()) return 0;
+    qint64 total = 0;
+    for (int i = 1; i <= 9; ++i) {
+        QString name = i == 1 ? "default" : QString::number(i);
+        auto meta = read(data+"/Profiles/"+name+"/profile.json").object();
+        auto ms = meta["playedMs"].toInteger();
+        if (ms > 0 && ms < 10000000000000LL && meta["id"].toInt() == i &&
+            meta["rom"].toString() == QFileInfo(data).fileName()) total += ms;
+    }
+    return total / 60000;
+}
+
 QString folded(const QString& text) {
     return text.normalized(QString::NormalizationForm_C).toCaseFolded();
 }
@@ -71,16 +84,16 @@ bool Catalog::scan() {
     q.finish();
     if (!db.transaction() || !q.exec("DROP TABLE IF EXISTS games") ||
         !q.exec("CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT,search TEXT,platform TEXT,"
-                "cover TEXT,played INTEGER,favourite INTEGER,source TEXT,available INTEGER,added INTEGER)")) return false;
+                "cover TEXT,played INTEGER,favourite INTEGER,source TEXT,available INTEGER,added INTEGER,minutes INTEGER)")) return false;
 
     QHash<QString,QString> files, keys, iconPaths;
     QSet<QString> stars, ids;
     auto prefs = read(root.filePath("Config/favourites.json"));
     for (auto id : prefs.array()) stars.insert(id.toString());
     int skipped = 0;
-    if (!q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,?,?,?,?)")) return false;
+    if (!q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,?,?,?,?,?)")) return false;
     auto add = [&](QString id, QString title, QString type, QString art, qint64 played,
-                   QString source, bool available, QDateTime added) {
+                   QString source, bool available, QDateTime added, QString data) {
         if (id.isEmpty() || ids.contains(id) || title.isEmpty() || type.isEmpty()) {
             ++skipped;
             return true;
@@ -95,6 +108,7 @@ bool Catalog::scan() {
         q.bindValue(6,int(stars.contains(id)));
         q.bindValue(7,source);
         q.bindValue(8,int(available));
+        q.bindValue(10,playMinutes(data));
         q.bindValue(9,added.isValid() ? added.toMSecsSinceEpoch() : 0);
         return q.exec();
     };
@@ -123,6 +137,7 @@ bool Catalog::scan() {
         if (ext == "png" || ext == "jpg" || ext == "jpeg") art = localFile(dir,cover);
         auto stamp = QDateTime::fromString(game["lastPlayed"].toString(), Qt::ISODate);
         QString file = localFile(dir,rom);
+        QString data;
         QString source = "Library";
         if (game.contains("revision")) {
             source = "Managed";
@@ -132,6 +147,7 @@ bool Catalog::scan() {
             try {
                 auto entry = library::load(dir);
                 file = entry.romPath();
+                data = entry.dataPath();
                 QFileInfo active(entry.dataPath()+"/active.json");
                 if (active.exists()) stamp = active.lastModified();
             } catch (const std::exception&) { file.clear(); }
@@ -146,7 +162,7 @@ bool Catalog::scan() {
         }
         if (!add("game:" + id, game["title"].toString().trimmed(),
                  platform(QFileInfo(rom)), art.isEmpty() ? QString{} : root.relativeFilePath(art),
-                 stamp.isValid() ? stamp.toMSecsSinceEpoch() : 0, source, !file.isEmpty(), QFileInfo(dir.absolutePath()).birthTime()))
+                 stamp.isValid() ? stamp.toMSecsSinceEpoch() : 0, source, !file.isEmpty(), QFileInfo(dir.absolutePath()).birthTime(),data))
             return false;
     }
     // Direct Player files are discovered in place. Content keys match the Player's save folders.
@@ -173,7 +189,7 @@ bool Catalog::scan() {
             }
         }
         if (!add("file:" + file.fileName(), file.completeBaseName(), type, art,
-                 active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0, "Local file", true, file.birthTime()))
+                 active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0, "Local file", true, file.birthTime(),active.absolutePath()))
             return false;
     }
     if (!db.commit()) return false;
@@ -200,7 +216,7 @@ bool Catalog::addImported(const library::Entry& entry) {
     const auto cover = localFile(entry.dir,entry.meta["cover"].toString());
     const QFileInfo active(entry.dataPath()+"/active.json");
     QSqlQuery q(db);
-    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,0,'Managed',1,?)");
+    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,0,'Managed',1,?,?)");
     q.addBindValue(id);
     q.addBindValue(title);
     q.addBindValue(folded(title));
@@ -208,6 +224,7 @@ bool Catalog::addImported(const library::Entry& entry) {
     q.addBindValue(cover.isEmpty() ? QString{} : root.relativeFilePath(cover));
     q.addBindValue(active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0);
     q.addBindValue(QFileInfo(entry.dir.absolutePath()).birthTime().toMSecsSinceEpoch());
+    q.addBindValue(playMinutes(entry.dataPath()));
     if (!q.exec()) return false;
     paths.insert(id,file);
     hashes.insert(id,entry.meta["sha256"].toString());
@@ -247,7 +264,7 @@ void Catalog::filter(QString text, QString platform, int tab) {
 void Catalog::refresh() {
     results.clear();
     QSqlQuery q(db);
-    q.prepare("SELECT id,title,platform,cover,played,favourite,source,available FROM games "
+    q.prepare("SELECT id,title,platform,cover,played,favourite,source,available,minutes FROM games "
               "WHERE instr(search,?) AND (?='' OR platform=?) AND (?!=1 OR favourite) "
               "ORDER BY CASE WHEN ?=0 THEN max(played,added) END DESC, CASE WHEN ?=2 THEN search END DESC, search,id");
     q.addBindValue(queryText.isEmpty() ? QStringLiteral("") : queryText);
@@ -263,6 +280,7 @@ void Catalog::refresh() {
         results.append(QVariantMap{{"id",q.value(0)}, {"title",q.value(1)}, {"platform",q.value(2)},
             {"icon",QUrl::fromLocalFile(icons.value(q.value(0).toString()))},
             {"cover",art.isEmpty() ? QUrl{} : QUrl::fromLocalFile(root.filePath(art))},
+            {"minutes",q.value(8).toLongLong()},
             {"played",played ? QDateTime::fromMSecsSinceEpoch(played).toString("d MMM yyyy") : QString{}},
             {"starred",q.value(5).toBool()}, {"source",q.value(6)}, {"available",q.value(7).toBool()}});
     }

@@ -80,6 +80,13 @@ void pitchTest() {
 
 void exercise(const fs::path& file) {
     pitchTest();
+    PlayClock clock;
+    clock.update(1000000,true);
+    clock.update(51000000,false);
+    clock.update(1051000000,true);
+    clock.update(1101000000,false);
+    EXPECT(clock.milliseconds() == 100);
+    EXPECT(durationText(3720000) == "1h 2m");
     Player p;
     p.config = file;
     p.open("ROMGarden test", {60, 48000}, true);

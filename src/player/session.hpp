@@ -7,6 +7,30 @@
 #include <utility>
 #include <chrono>
 
+// Accumulate elapsed wall time only while the core is advancing. Keep the
+// unrounded counter so frequent pauses do not lose fractions of a second.
+struct PlayClock {
+    uint64_t started{}, elapsed{}, recorded{};
+    bool running{};
+    void update(uint64_t now, bool playing) {
+        if (running && now >= started) elapsed += now - started;
+        started = now;
+        running = playing;
+    }
+    uint64_t milliseconds() const { return elapsed / 1000000; }
+    void persist(Save& save) {
+        const auto total = milliseconds();
+        if (total > recorded) {
+            save.recordPlay(total - recorded);
+            recorded = total;
+        }
+    }
+};
+
+inline std::string durationText(uint64_t ms) {
+    return std::to_string(ms/3600000) + "h " + std::to_string(ms/60000%60) + "m";
+}
+
 // The emulator stops advancing while the menu holds the current profile lock.
 struct Session {
     Player& player;
@@ -17,6 +41,12 @@ struct Session {
     std::unique_ptr<Save> save;
     fs::path romPath;
     bool refresh = true;
+    PlayClock clock;
+    void checkpoint() {
+        save->flush(core->saveRam());
+        try { clock.persist(*save); }
+        catch (const std::exception&) { player.notify("Playtime could not be saved"); }
+    }
 
     bool gbaCodes() const {
         if (!romPath.empty()) return _wcsicmp(romPath.extension().c_str(),L".gba") == 0;
@@ -101,7 +131,7 @@ struct Session {
                 save->backup();
                 menu.notice = "In-game save backed up and verified.";
             } else if (action == SaveAction::Store) {
-                save->writeState(menu.slot, core->snapshot());
+                save->writeState(menu.slot, core->snapshot(), player.frame, player.width, player.height);
                 menu.notice = "State saved to " + (menu.slot ? "Slot " + std::to_string(menu.slot) : "Quick") + ".";
             } else if (action == SaveAction::Load) {
                 auto state = save->readState(menu.slot);
@@ -121,7 +151,10 @@ struct Session {
             if (!restart && menu.active && menu.page == 3 &&
                 (refresh || action != SaveAction::None)) {
                 refresh = false;
+                menu.sessionTime = durationText(clock.milliseconds());
                 for (int i = 0; i < 10; ++i) {
+                    menu.previews[i] = save->preview(i);
+                    if (i) menu.times[i] = durationText(save->playtime(i));
                     menu.stateTimes[i] = save->stateTime(i);
                     if (i) menu.names[i] = save->profileName(i);
                 }

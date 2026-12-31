@@ -7,6 +7,9 @@ Rectangle {
     focus: true
     readonly property color mint: "#85e0b2"
     readonly property color quiet: "#a5b4c9"
+    function playTime(minutes) {
+        return minutes >= 60 ? Math.floor(minutes/60) + "h " + minutes%60 + "m" : minutes + "m"
+    }
     property int section: 0
     property int platform: 0
     property bool controller: false
@@ -42,6 +45,14 @@ Rectangle {
     function menuLabel(sort, i) {
         if (width < 950) return sort ? ["Recent", "A–Z", "Z–A"][i] : (i ? systems[i] : "All")
         return sort ? orders[i] : systems[i]
+    }
+    function selectUnderPointer(point) {
+        if (details || importing || platformOpen || bin.visible || grid.moving) return
+        const local = grid.mapFromItem(root, point.x, point.y)
+        if (!grid.contains(local)) return
+        const pos = grid.contentItem.mapFromItem(root, point.x, point.y)
+        const card = grid.itemAt(pos.x, pos.y)
+        if (card && card.containsTile(pos)) grid.currentIndex = card.index
     }
     function openPlatforms(sort = false) {
         sorting = sort
@@ -574,12 +585,15 @@ Rectangle {
             required property var modelData
             required property int index
             width: grid.cellWidth; height: grid.cellHeight
+            function containsTile(pos) {
+                return tile.contains(tile.mapFromItem(grid.contentItem, pos.x, pos.y))
+            }
             Rectangle {
                 id: tile
                 anchors.fill: parent; anchors.margins: 8; radius: 12
                 color: "#1b2533"
                 border.width: 2
-                border.color: card.GridView.isCurrentItem ? root.mint : hover.containsMouse ? "#637e98" : "transparent"
+                border.color: card.GridView.isCurrentItem ? root.mint : "transparent"
                 Rectangle {
                     id: art
                     x: 6; y: 6; width: root.list ? 52 : parent.width-12; height: root.list ? 48 : 154
@@ -600,13 +614,29 @@ Rectangle {
                     }
                 }
                 Label {
-                    x: root.list ? 76 : 16; y: root.list ? 7 : 170; width: parent.width-x-44
+                    x: root.list ? 76 : 16; y: root.list ? 7 : 170; width: (root.list ? duration.x-12 : favourite.x)-x
                     text: card.modelData.title; font.pixelSize: 17; font.weight: Font.DemiBold
                 }
                 Label {
                     x: root.list ? 76 : 16; y: root.list ? 32 : 198; color: root.quiet
-                    width: parent.width-x-20; font.pixelSize: 13
+                    width: (root.list ? duration.x-12 : parent.width-20)-x; font.pixelSize: 13
                     text: card.modelData.platform + "   ·   " + (!card.modelData.available ? "Missing ROM" : card.modelData.played || card.modelData.source)
+                }
+                Rectangle {
+                    id: duration
+                    objectName: "cardPlaytime"
+                    width: timeLabel.implicitWidth + (root.list ? 0 : 14)
+                    height: 24; radius: 6
+                    x: (root.list ? favourite.x-12 : art.x+art.width-8)-width
+                    y: root.list ? (parent.height-height)/2 : art.y+8
+                    color: root.list ? "transparent" : "#df10151f"
+                    Label {
+                        id: timeLabel
+                        anchors.centerIn: parent
+                        text: root.playTime(card.modelData.minutes)
+                        font.pixelSize: root.list ? 15 : 13
+                        font.weight: Font.DemiBold
+                    }
                 }
                 MouseArea {
                     id: hover
@@ -614,6 +644,7 @@ Rectangle {
                     onClicked: { root.forceActiveFocus(); grid.currentIndex = card.index; root.details = true }
                 }
                 Item {
+                    id: favourite
                     objectName: "favouriteButton"
                     width: 36; height: 36
                     anchors.right: parent.right; anchors.rightMargin: 8
@@ -904,7 +935,7 @@ Rectangle {
             MouseArea { anchors.fill: parent }
             Label {
                 x: 28; y: 20; color: root.mint
-                text: root.removing ? "REMOVE FROM LIBRARY?" : root.importing ? "ROMGARDEN   /   LIBRARY" : root.game ? root.game.platform + "   /   " + root.game.source : ""
+                text: root.removing ? "REMOVE FROM LIBRARY?" : root.importing ? "ROMGARDEN   /   LIBRARY" : root.game ? root.game.platform + "   /   " + root.game.source + "   /   " + root.playTime(root.game.minutes) + " played" : ""
             }
             Label {
                 x: 28; y: 50; width: 464; font.pixelSize: 21; font.weight: Font.DemiBold

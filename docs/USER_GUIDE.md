@@ -214,6 +214,10 @@ Settings apply on resume. GB, GBC and GBA share `Config/player.json`. Nintendo D
 
 ## Profiles, states and recovery
 
+From v1.2.3, total playtime across profiles appears at the top right of each cover in grid view and just left of the favourite star in list view. Under a minute shows as `0m` and 62 minutes as `1h 2m`. Open **Saves** to see the current session and profile totals. **Switch profile** shows the other totals. The timer counts real time during play, including fast-forward, and stops during pauses. Totals start with this update and display whole minutes. Earlier playtime cannot be reconstructed.
+
+Highlight Quick or a numbered slot in **Save state** or **Load state** to preview its saved frame. New previews store the full native frame and scale to fit the menu. DS previews include both screens. Existing smaller previews keep their original detail until you save that slot again. Older states or slots without a matching image show **No preview** and can still be loaded if compatible.
+
 Save through the game before switching profiles or restoring progress. Open **Saves**, the first Settings tab. The top line identifies the active profile.
 
 - On the **keyboard**, press F1 to open Settings. Navigate with the arrow keys, confirm with Enter and cancel with Esc.
@@ -228,7 +232,7 @@ Existing saves retain their path under `Data/<ROM SHA-256>/Profiles/default/Save
 
 If the Player cannot read a native save and a compatible backup exists, it offers startup recovery. Cancel leaves the original untouched. Restore requires preserving the current file first. Files with invalid sizes are kept as .damaged copies. Damage within an otherwise valid raw save may require manual selection of an older backup from the Saves tab.
 
-Byte-identical loose files share profiles. Managed imports have independent profiles. The Player accepts files up to 32 MiB for GB, GBC and GBA, or 512 MiB for DS. State thumbnails, profile import/export and independent RTC files are deferred. Test new builds with a spare profile.
+Byte-identical loose files share profiles. Managed imports have independent profiles. The Player accepts files up to 32 MiB for GB, GBC and GBA, or 512 MiB for DS. Profile import/export and independent RTC files are deferred. Test new builds with a spare profile.
 
 ## Cheat codes
 

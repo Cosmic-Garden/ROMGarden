@@ -24,7 +24,11 @@ public:
     bool event(QEvent* event) override {
         if (event->type() == QEvent::MouseMove) {
             auto position = static_cast<QMouseEvent*>(event)->globalPosition();
-            if (lastPointer != position && rootObject()) rootObject()->setProperty("controller",false);
+            if (lastPointer != position && rootObject()) {
+                rootObject()->setProperty("controller",false);
+                const QVariant point = static_cast<QMouseEvent*>(event)->position();
+                QMetaObject::invokeMethod(rootObject(),"selectUnderPointer",Q_ARG(QVariant,point));
+            }
             lastPointer = position;
         }
         return QQuickView::event(event);
