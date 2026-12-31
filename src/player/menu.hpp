@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-enum class SaveAction { None, Switch, Store, Load, Backup, Recover, Rename, Screenshot, OpenScreenshots, Restart, Shortcut,
+enum class SaveAction { None, Switch, Store, Load, Backup, Recover, ImportSave, ApplyImport, ExportSave, DeleteBackup, Rename, Screenshot, OpenScreenshots, Restart, Shortcut,
                         ReadCodes, WriteCodes, ToggleCodes };
 
 struct StartupHint {
@@ -33,7 +33,7 @@ struct Menu {
     std::array<std::string, 10> stateTimes{}, names{}, times{};
     std::array<StatePreview,10> previews;
     std::string sessionTime;
-    bool renaming{}, lowercase{}, confirmSwitch{}, confirmState{};
+    bool renaming{}, lowercase{}, confirmSwitch{}, confirmState{}, confirmDelete{};
     bool speedMenu{};
     int speedRow{};
     void handleSpeed(SDL_Scancode key, SDL_GamepadButton pad, bool select, bool back);
@@ -41,6 +41,10 @@ struct Menu {
     std::string editName;
     void typeName(std::string_view input);
     void handlePicker(const SDL_Event& e, bool select, bool cancel);
+    std::filesystem::path importPath;
+    std::array<bool, SDL_GAMEPAD_AXIS_COUNT> importAxes{};
+    mutable SDL_FRect panelBounds{};
+    void clickImport(float x, float y);
     SaveAction pending{}, action{};
     bool handleSaves(bool select, bool up, bool down);
     bool active{}, disconnected{}, capturing{}, gamepad{};

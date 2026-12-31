@@ -8,7 +8,7 @@ constexpr const char* pages[] = {"Playback", "Keyboard", "Gamepad", "Saves"};
 constexpr const char* saveRows[] = {"Save state", "Load state",
     "Back up in-game save", "Restore backup", "Switch profile", "Take screenshot", "Open screenshots folder",
     "Create desktop shortcut",
-    "Cheat codes", "Restart game", "Exit game", "Save and exit"};
+    "Cheat codes", "Import in-game save", "Export in-game save", "Restart game", "Exit game", "Save and exit"};
 constexpr const char* options[] = {
     "Fast-forward", "Volume", "Mute", "Display", "Integer scaling", "Pause unfocused",
     "Mute unfocused", "Pause minimized", "Pause on disconnect", "Left stick", "Stick deadzone",
@@ -84,7 +84,8 @@ void Menu::open(const Settings& settings, bool lostPad) {
     target = profile;
     confirmExit = false;
     confirmRestart = confirmShortcut = false;
-    confirmSwitch = confirmState = false;
+    importPath.clear();
+    confirmSwitch = confirmState = confirmDelete = false;
     exitFromGame = false;
     waitForCenter = true;
     capturing = false;
@@ -98,7 +99,9 @@ void Menu::requestExit(const Settings& settings, bool controller) {
 }
 
 void Menu::moveStick(int x, int y, Uint64 now) {
-    if (capturing || confirmExit || confirmSwitch || confirmRestart || confirmShortcut) {
+    // The import prompt tracks real axis events, not held navigation repeats.
+    if (pending == SaveAction::ImportSave) return;
+    if (capturing || confirmExit || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
         waitForCenter = true;
         return;
     }
@@ -178,9 +181,11 @@ bool Menu::handleSaves(bool select, bool up, bool down) {
     case 8:
         action = SaveAction::ReadCodes;
         break;
-    case 9: confirmRestart = true; break;
-    case 10: confirmExit = true; break;
-    case 11: return true;
+    case 9: action = SaveAction::ImportSave; break;
+    case 10: action = SaveAction::ExportSave; break;
+    case 11: confirmRestart = true; break;
+    case 12: confirmExit = true; break;
+    case 13: return true;
     }
     return false;
 }
@@ -218,6 +223,16 @@ char characterAt(int index, bool lower) {
 }
 }
 
+void Menu::clickImport(float x, float y) {
+    if (pending != SaveAction::ImportSave || panelBounds.w <= 0 || panelBounds.h <= 0) return;
+    x = (x-panelBounds.x)*480/panelBounds.w;
+    y = (y-panelBounds.y)*344/panelBounds.h;
+    if (y < 260 || y >= 302) return;
+    const bool accept = x >= 32 && x < 268;
+    const bool cancel = x >= 284 && x < 448;
+    if (accept || cancel) handlePicker(SDL_Event{},accept,cancel);
+}
+
 void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
     auto key = e.type == SDL_EVENT_KEY_DOWN ? e.key.scancode : SDL_SCANCODE_UNKNOWN;
     int pad = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? e.gbutton.button : -1;
@@ -227,6 +242,28 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
     bool right = key == SDL_SCANCODE_RIGHT || pad == SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
     int delta = (up || left) ? -1 : (down || right) ? 1 : 0;
     notice.clear();
+    if (pending == SaveAction::ImportSave) {
+        if (cancel || select) {
+            pending = SaveAction::None;
+            waitForCenter = true;
+            if (cancel) importPath.clear();
+            else action = SaveAction::ApplyImport;
+        }
+        return;
+    }
+    if (confirmDelete) {
+        if (select) {
+            action = SaveAction::DeleteBackup;
+            pending = SaveAction::None;
+        }
+        if (select || cancel) { confirmDelete = false; waitForCenter = true; }
+        return;
+    }
+    if (pending == SaveAction::Recover && (key == SDL_SCANCODE_DELETE || pad == SDL_GAMEPAD_BUTTON_WEST)) {
+        confirmDelete = true;
+        waitForCenter = true;
+        return;
+    }
     if (confirmState) {
         if (select) {
             action = pending;
@@ -345,6 +382,20 @@ void Menu::handleSpeed(SDL_Scancode key, SDL_GamepadButton pad, bool select, boo
 }
 
 bool Menu::handle(SDL_Event e) {
+    if (pending == SaveAction::ImportSave) {
+        if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.motion.xrel || e.motion.yrel)
+                gamepad = false;
+            return false;
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.axis < importAxes.size()) {
+            auto& moved = importAxes[e.gaxis.axis];
+            const int strength = std::abs(int(e.gaxis.value));
+            if (strength < 10000) moved = false;
+            if (!moved && strength >= 17000) moved = gamepad = true;
+            return false;
+        }
+    }
     // Menu actions use the printed A/B. Binding capture keeps physical buttons.
     if (!capturing && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && draft.family == controls::Layout::Nintendo) {
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) e.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
@@ -673,6 +724,7 @@ bool Menu::draw(SDL_Renderer* r, SDL_Gamepad* pad, SDL_Texture** cache) const {
         if (!panel) return false;
     }
     SDL_FRect dest{float((w-width)/2),float((h-height)/2),float(width),float(height)};
+    panelBounds = dest;
     bool ok = ui::paint(panel, scale, [&](ui::Canvas& canvas) {
         paint(canvas, pad);
     });
@@ -790,9 +842,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(24, 72, "Playing   " + std::to_string(profile) + " / " + names[profile], true);
         text(370,72,times[profile],true);
         for (int i = 0; i < int(std::size(saveRows)); ++i) {
-            int y = 92 + i * 15;
+            int y = 92 + i * 13;
             if (row == i) {
-                SDL_FRect bar{18.f, float(y - 4), 444.f, 16.f};
+                SDL_FRect bar{18.f, float(y - 3), 444.f, 13.f};
                 r.color(35, 52, 65);
                 r.fill(bar);
                 text(24, y, ">", true);
@@ -859,6 +911,43 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             else badge(r,x,y,key);
             text(x + (gamepad ? 30 : 62),y,label);
         };
+        if (pending == SaveAction::ImportSave) {
+            text(32,32,"SAVES  /  IMPORT",true);
+            text(32,62,"Import save and restart?");
+            r.color(27,37,51);
+            r.fill({32,88,416,66});
+            r.color(133,224,178);
+            r.fill({32,88,3,66});
+            text(48,103,"Profile " + std::to_string(profile) + "  /  " + names[profile],true);
+            auto name = importPath.filename().u8string();
+            if (name.size() > 40) {
+                size_t head = 22, tail = name.size()-15;
+                while ((name[head] & 0xc0) == 0x80) --head;
+                while ((name[tail] & 0xc0) == 0x80) ++tail;
+                name = name.substr(0,head) + u8"..." + name.substr(tail);
+            }
+            text(48,128,std::string(name.begin(),name.end()));
+            text(32,178,"Use a raw save from this game only.");
+            text(32,201,"Your current save will be backed up first.");
+            r.color(255,207,135);
+            r.text(32,224,"Unsaved progress will be lost.");
+            r.color(35,67,60);
+            r.fill({32,260,236,42});
+            r.color(37,49,66);
+            r.fill({284,260,164,42});
+            prompt(48,277,acceptButton,"Enter","Import and restart");
+            prompt(300,277,cancelButton,"Esc","Cancel");
+            return;
+        }
+        if (confirmDelete) {
+            text(32,86,"Permanently delete this backup?",true);
+            text(32,124,"Profile " + std::to_string(profile) + " / " + names[profile]);
+            text(32,148,backups.at(backupIndex).substr(0,42),true);
+            text(32,190,"This cannot be undone. Your current save stays.");
+            prompt(32,262,acceptButton,"Enter","Delete");
+            prompt(300,262,cancelButton,"Esc","Cancel");
+            return;
+        }
         if (confirmState) {
             const bool store = pending == SaveAction::Store;
             const bool empty = stateTimes[slot] == "Empty";
@@ -917,6 +1006,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(24, 19, profiles ? "Switch profile" : restore ? "Restore backup" :
             store ? "Save state" : "Load state", true);
         if (profiles) prompt(315,19,SDL_GAMEPAD_BUTTON_WEST,"F2","Rename");
+        else if (restore) prompt(310,19,SDL_GAMEPAD_BUTTON_WEST,"Del","Delete");
         else text(226,19,names[profile]);
         const bool slots = !profiles && !restore;
         if (slots) {
@@ -1001,6 +1091,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             "Save the game image without menu graphics.", "View this game's screenshots in File Explorer.",
             "Open this game and profile directly from Windows.",
             "Edit or enable codes for this profile.",
+            "Import a raw .sav or .srm and restart this game.",
+            "Copy this profile's progress to a new .sav file.",
             "Reboot with the current in-game save.", "Close the Player.",
             "Return to gameplay."};
         text(24,282,draft.isDS() && row == 8 ? "Edit DS Action Replay codes for this profile." : help[row],true);

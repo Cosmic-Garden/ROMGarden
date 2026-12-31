@@ -310,6 +310,36 @@ std::vector<std::string> Save::backups() const {
     return list;
 }
 
+void Save::exportNative(const fs::path& destination) const {
+    if (!fs::exists(file)) throw std::runtime_error("Save in-game before exporting.");
+    if (fs::exists(destination)) throw std::runtime_error("Choose a new export filename.");
+    auto bytes = readBytes(file,8*1024*1024);
+    if (!CopyFileW(file.c_str(),destination.c_str(),TRUE))
+        throw std::runtime_error("Export failed. Choose a new filename.");
+    if (readBytes(destination,8*1024*1024) != bytes)
+        throw std::runtime_error("Could not verify the exported save.");
+}
+
+void Save::importNative(const fs::path& source, size_t capacity) {
+    auto bytes = readBytes(source,8*1024*1024);
+    validateSize(bytes.size(),capacity);
+    if (fs::exists(file)) {
+        if (fs::equivalent(source,file)) throw std::runtime_error("Already the current save.");
+        backup();
+    }
+    atomicWrite(file,bytes);
+}
+
+void Save::deleteBackup(const std::string& name) {
+    const auto list = backups();
+    if (name.empty() || std::ranges::find(list,name) == list.end())
+        throw std::runtime_error("Backup missing.");
+    const auto path = folder / "Backups" / (name+".backup");
+    if (fs::is_symlink(path.parent_path()) || fs::is_symlink(path) || !fs::remove(path))
+        throw std::runtime_error("Unable to delete backup.");
+}
+
+
 void Save::protect() {
     if (fs::exists(file)) backup();
 }

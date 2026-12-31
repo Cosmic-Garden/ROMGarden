@@ -6,6 +6,27 @@
 #include <memory>
 #include <utility>
 #include <chrono>
+#include "../shared/game_lock.hpp"
+#include <commdlg.h>
+
+// Windows dialogs run on the Player thread while emulation is paused.
+inline fs::path nativeDialog(SDL_Window* window, bool importing) {
+    std::vector<wchar_t> buffer(32768);
+    OPENFILENAMEW dlg{};
+    dlg.lStructSize = sizeof(dlg);
+    dlg.hwndOwner = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_WIN32_HWND_POINTER,nullptr));
+    dlg.lpstrFilter = importing ? L"Raw saves (*.sav, *.srm)\0*.sav;*.srm\0" : L"Raw save (*.sav)\0*.sav\0";
+    dlg.lpstrTitle = importing ? L"Import in-game save" : L"Export to a new save file";
+    dlg.lpstrFile = buffer.data();
+    dlg.nMaxFile = DWORD(buffer.size());
+    dlg.lpstrDefExt = L"sav";
+    dlg.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_DONTADDTORECENT |
+        (importing ? OFN_FILEMUSTEXIST : 0);
+    if (importing ? GetOpenFileNameW(&dlg) : GetSaveFileNameW(&dlg)) return buffer.data();
+    if (CommDlgExtendedError()) throw std::runtime_error("Cannot open file picker.");
+    return {};
+}
 
 // Accumulate elapsed wall time only while the core is advancing. Keep the
 // unrounded counter so frequent pauses do not lose fractions of a second.
@@ -127,6 +148,28 @@ struct Session {
             } else if (action == SaveAction::Recover) {
                 save->recover(menu.backups.at(menu.backupIndex), capacity);
                 restart = true;
+            } else if (action == SaveAction::ImportSave || action == SaveAction::ExportSave) {
+                const bool importing = action == SaveAction::ImportSave;
+                const auto path = nativeDialog(player.window,importing);
+                if (path.empty()) menu.notice = "Cancelled.";
+                else if (!importing) {
+                    save->exportNative(storagePath(path));
+                    menu.notice = "In-game save exported and verified.";
+                } else {
+                    menu.importPath = path;
+                    menu.importAxes.fill(false);
+                    menu.gamepad = false;
+                    menu.pending = SaveAction::ImportSave;
+                    menu.waitForCenter = true;
+                }
+            } else if (action == SaveAction::ApplyImport) {
+                auto path = std::exchange(menu.importPath,fs::path{});
+                if (path.empty()) throw std::runtime_error("Choose a save first.");
+                save->importNative(storagePath(path),capacity);
+                restart = true;
+            } else if (action == SaveAction::DeleteBackup) {
+                save->deleteBackup(menu.backups.at(menu.backupIndex));
+                menu.notice = "Backup deleted.";
             } else if (action == SaveAction::Backup) {
                 save->backup();
                 menu.notice = "In-game save backed up and verified.";
@@ -181,6 +224,7 @@ struct Session {
             refresh = true;
             std::ranges::fill(player.recent, 0);
             player.resume();
+            if (action == SaveAction::ApplyImport) player.notify("In-game save imported");
         }
     }
 };

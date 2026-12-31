@@ -37,6 +37,11 @@ public:
         QQuickView::closeEvent(event);
         if (event->isAccepted()) QCoreApplication::quit();
     }
+    void showEvent(QShowEvent* event) override {
+        QQuickView::showEvent(event);
+        // Reassert the window icon when Windows recreates its taskbar entry.
+        setIcon(QGuiApplication::windowIcon());
+    }
     void restore() {
         if (windowState() == Qt::WindowMinimized) showNormal();
         else show();

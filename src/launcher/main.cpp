@@ -173,6 +173,7 @@ int main(int argc, char** argv) {
     view.rootContext()->setContextProperty("sessions", &sessions);
     view.rootContext()->setContextProperty("actions", &actions);
     view.rootContext()->setContextProperty("catalog", &catalog);
+    view.setIcon(app.windowIcon());
     view.setTitle("ROMGarden");
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setMinimumSize({860,540});
@@ -382,6 +383,14 @@ int main(int argc, char** argv) {
         session.exec();
         QObject::disconnect(visibility);
         if (!hidden || !view.isVisible()) { app.exit(9); return; }
+        if (app.platformName() == "windows") {
+            const HWND window = reinterpret_cast<HWND>(view.winId());
+            if (!SendMessageW(window,WM_GETICON,ICON_BIG,0) ||
+                !SendMessageW(window,WM_GETICON,ICON_SMALL,0)) {
+                qWarning("Missing native library icon after restore");
+                ok = false;
+            }
+        }
         key(Qt::Key_F);
         key(Qt::Key_E);
         ok &= catalog.games().size() == 1;
