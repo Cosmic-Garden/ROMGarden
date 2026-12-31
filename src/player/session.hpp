@@ -28,17 +28,6 @@ inline fs::path nativeDialog(SDL_Window* window, bool importing) {
     return {};
 }
 
-inline bool confirmImport(SDL_Window* window, int profile) {
-    const auto message = "Replace the in-game save for profile " + std::to_string(profile) +
-        " and restart? An existing save will be backed up first. Only use a raw save for this game.";
-    const SDL_MessageBoxButtonData buttons[] = {
-        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,0,"Cancel"},
-        {0,1,"Import and restart"}};
-    SDL_MessageBoxData box{SDL_MESSAGEBOX_WARNING,window,"Import save",message.c_str(),2,buttons,nullptr};
-    int choice = 0;
-    return SDL_ShowMessageBox(&box,&choice) && choice == 1;
-}
-
 // Accumulate elapsed wall time only while the core is advancing. Keep the
 // unrounded counter so frequent pauses do not lose fractions of a second.
 struct PlayClock {
@@ -166,10 +155,16 @@ struct Session {
                 else if (!importing) {
                     save->exportNative(storagePath(path));
                     menu.notice = "In-game save exported and verified.";
-                } else if (confirmImport(player.window,save->profile)) {
-                    save->importNative(storagePath(path),capacity);
-                    restart = true;
-                } else menu.notice = "Import cancelled.";
+                } else {
+                    menu.importPath = path;
+                    menu.pending = SaveAction::ImportSave;
+                    menu.waitForCenter = true;
+                }
+            } else if (action == SaveAction::ApplyImport) {
+                auto path = std::exchange(menu.importPath,fs::path{});
+                if (path.empty()) throw std::runtime_error("Choose a save first.");
+                save->importNative(storagePath(path),capacity);
+                restart = true;
             } else if (action == SaveAction::DeleteBackup) {
                 save->deleteBackup(menu.backups.at(menu.backupIndex));
                 menu.notice = "Backup deleted.";
@@ -227,7 +222,7 @@ struct Session {
             refresh = true;
             std::ranges::fill(player.recent, 0);
             player.resume();
-            if (action == SaveAction::ImportSave) player.notify("In-game save imported");
+            if (action == SaveAction::ApplyImport) player.notify("In-game save imported");
         }
     }
 };
