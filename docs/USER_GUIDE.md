@@ -109,7 +109,7 @@ Click **Import**, press **I** on the keyboard or press **L2** on DualSense. Choo
 - Import leaves the source untouched. A loose file beside the launcher will still appear as a separate card. Confirm duplicate titles or identical files only when you want another entry. If the Player has matching progress, you can copy it or start fresh. Close the game first.
 - Select the **Managed** card and choose **Play**. Use **Show active ROM** to locate the file for direct startup. The managed game has independent profiles, saves and screenshots. Playing the original file still uses the original progress.
 - **Rename** edits the library title. **Artwork** manages the cover and game icon. These changes preserve the game ID.
-- **Apply patch** on a managed card uses its current ROM. To use another base, choose **Import** instead. IPS, BPS and UPS are supported. BPS and UPS verify checksums. IPS cannot identify the correct base. Use a trusted patch and match the required base version yourself.
+- **Apply patch** on a managed card uses its current ROM. To use another base, choose **Import** instead. IPS, BPS, UPS and xDelta are supported. For xDelta, choose a .xdelta, .xdelta3, .vcdiff or .vcd file. The launcher accepts the default VCDIFF code table with raw or LZMA sections. It checks Adler-32 when present. Without a checksum the wrong base can yield an incorrect result. BPS and UPS verify checksums. IPS cannot identify the correct base. Use a trusted patch and match the required base version yourself.
 - **Update ROM** accepts a replacement of the same platform. Compare the filename, size and hash before confirming. A matching save size cannot guarantee that a different game revision understands your progress. Keep a separate copy of important files.
 - Updates and patches preserve a verified snapshot before switching. Native saves and profile names carry forward, while states remain with their original ROM. An incompatible save size blocks the switch. **Roll back** lets you choose a snapshot by time and ROM hash. It backs up your current progress before restoring the selected version.
 - Allow disk space for complete copies. Previous revision directories and backups are retained. Use **Show active ROM** again after switching versions. Shortcuts to inactive versions need recreating. Keep the entire game folder together.
@@ -150,7 +150,7 @@ In Settings, move one tab right from Saves and scroll to **DS layout**. Choose V
 
 Hold **F3** on the keyboard to simulate blowing into the DS microphone. The Player never opens a real microphone. Existing key bindings take priority over F2 and F3. Under **Saves → Cheat codes**, enter Action Replay lines of 16 hex digits each, separated by newlines or `+`. They run together as one group when enabled for the session. Back up first. Actual code effects and microphone reactions need game-specific testing.
 
-The core uses replacement BIOS code and cartridge-specific save sizes. Save in-game before closing. DS games accept IPS, BPS and UPS patches through the library. IPS has a 24-bit offset limit. DSi and multiplayer remain unavailable. Compatibility and fast-forward performance vary by game and computer.
+The core uses replacement BIOS code and cartridge-specific save sizes. Save in-game before closing. DS games accept IPS, BPS, UPS and xDelta patches through the library. IPS has a 24-bit offset limit. DSi and multiplayer remain unavailable. Compatibility and fast-forward performance vary by game and computer.
 
 ## Play a local game
 
@@ -242,8 +242,10 @@ Byte-identical loose files share profiles. Managed imports have independent prof
 
 Open **Saves → Cheat codes** on a spare profile. Back up first. Codes can damage progress and turning them off cannot reverse changes already written to memory or a save.
 
+Each profile has ten groups. Existing codes appear in group 1. Use the left and right arrow keys or controller D-pad to change groups. Press F2 or the left face button to rename one using the profile name editor.
+
 1. Choose **Edit codes**. Separate lines with `+` or paste multiple lines together.
    - **Keyboard** — Type hexadecimal codes or paste with Ctrl+V. Backspace erases one character, Delete clears the field and Esc discards edits.
    - **DualSense** — Triangle pastes, Square clears the field and Circle discards edits.
-2. Press Enter on the keyboard or Cross on DualSense to save. An empty field removes the saved group. Each line takes 6, 8 or 9 hex digits for GB/GBC, 12 or 16 for GBA, and 16 for DS. Up to 64 lines are stored together in the profile's cheats.json.
-3. Select **Enable for this session** to send the group to the emulator. The core cannot confirm a code works. Return here to disable the group. Editing, restarting, switching profiles or starting a new game leaves codes off. The Player never downloads codes.
+2. Press Enter on the keyboard or Cross on DualSense to save. An empty field clears the selected group codes. Each line takes 6, 8 or 9 hex digits for GB/GBC, 12 or 16 for GBA, and 16 for DS. Enable up to 64 lines across all groups.
+3. Select **Enable for this session** to send the group to the emulator. The core cannot confirm a code works. Return here to disable the group. Saving edits disables only that group. Restarting or switching profiles turns off every group. The Player never downloads codes.
