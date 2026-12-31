@@ -8,7 +8,7 @@ constexpr const char* pages[] = {"Playback", "Keyboard", "Gamepad", "Saves"};
 constexpr const char* saveRows[] = {"Save state", "Load state",
     "Back up in-game save", "Restore backup", "Switch profile", "Take screenshot", "Open screenshots folder",
     "Create desktop shortcut",
-    "Cheat codes", "Restart game", "Exit game", "Save and exit"};
+    "Cheat codes", "Import in-game save", "Export in-game save", "Restart game", "Exit game", "Save and exit"};
 constexpr const char* options[] = {
     "Fast-forward", "Volume", "Mute", "Display", "Integer scaling", "Pause unfocused",
     "Mute unfocused", "Pause minimized", "Pause on disconnect", "Left stick", "Stick deadzone",
@@ -84,7 +84,7 @@ void Menu::open(const Settings& settings, bool lostPad) {
     target = profile;
     confirmExit = false;
     confirmRestart = confirmShortcut = false;
-    confirmSwitch = confirmState = false;
+    confirmSwitch = confirmState = confirmDelete = false;
     exitFromGame = false;
     waitForCenter = true;
     capturing = false;
@@ -98,7 +98,7 @@ void Menu::requestExit(const Settings& settings, bool controller) {
 }
 
 void Menu::moveStick(int x, int y, Uint64 now) {
-    if (capturing || confirmExit || confirmSwitch || confirmRestart || confirmShortcut) {
+    if (capturing || confirmExit || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
         waitForCenter = true;
         return;
     }
@@ -178,9 +178,11 @@ bool Menu::handleSaves(bool select, bool up, bool down) {
     case 8:
         action = SaveAction::ReadCodes;
         break;
-    case 9: confirmRestart = true; break;
-    case 10: confirmExit = true; break;
-    case 11: return true;
+    case 9: action = SaveAction::ImportSave; break;
+    case 10: action = SaveAction::ExportSave; break;
+    case 11: confirmRestart = true; break;
+    case 12: confirmExit = true; break;
+    case 13: return true;
     }
     return false;
 }
@@ -227,6 +229,19 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
     bool right = key == SDL_SCANCODE_RIGHT || pad == SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
     int delta = (up || left) ? -1 : (down || right) ? 1 : 0;
     notice.clear();
+    if (confirmDelete) {
+        if (select) {
+            action = SaveAction::DeleteBackup;
+            pending = SaveAction::None;
+        }
+        if (select || cancel) { confirmDelete = false; waitForCenter = true; }
+        return;
+    }
+    if (pending == SaveAction::Recover && (key == SDL_SCANCODE_DELETE || pad == SDL_GAMEPAD_BUTTON_WEST)) {
+        confirmDelete = true;
+        waitForCenter = true;
+        return;
+    }
     if (confirmState) {
         if (select) {
             action = pending;
@@ -790,9 +805,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(24, 72, "Playing   " + std::to_string(profile) + " / " + names[profile], true);
         text(370,72,times[profile],true);
         for (int i = 0; i < int(std::size(saveRows)); ++i) {
-            int y = 92 + i * 15;
+            int y = 92 + i * 13;
             if (row == i) {
-                SDL_FRect bar{18.f, float(y - 4), 444.f, 16.f};
+                SDL_FRect bar{18.f, float(y - 3), 444.f, 13.f};
                 r.color(35, 52, 65);
                 r.fill(bar);
                 text(24, y, ">", true);
@@ -859,6 +874,15 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             else badge(r,x,y,key);
             text(x + (gamepad ? 30 : 62),y,label);
         };
+        if (confirmDelete) {
+            text(32,86,"Permanently delete this backup?",true);
+            text(32,124,"Profile " + std::to_string(profile) + " / " + names[profile]);
+            text(32,148,backups.at(backupIndex).substr(0,42),true);
+            text(32,190,"This cannot be undone. Your current save stays.");
+            prompt(32,262,acceptButton,"Enter","Delete");
+            prompt(300,262,cancelButton,"Esc","Cancel");
+            return;
+        }
         if (confirmState) {
             const bool store = pending == SaveAction::Store;
             const bool empty = stateTimes[slot] == "Empty";
@@ -917,6 +941,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(24, 19, profiles ? "Switch profile" : restore ? "Restore backup" :
             store ? "Save state" : "Load state", true);
         if (profiles) prompt(315,19,SDL_GAMEPAD_BUTTON_WEST,"F2","Rename");
+        else if (restore) prompt(310,19,SDL_GAMEPAD_BUTTON_WEST,"Del","Delete");
         else text(226,19,names[profile]);
         const bool slots = !profiles && !restore;
         if (slots) {
@@ -1001,6 +1026,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             "Save the game image without menu graphics.", "View this game's screenshots in File Explorer.",
             "Open this game and profile directly from Windows.",
             "Edit or enable codes for this profile.",
+            "Import a raw .sav or .srm and restart this game.",
+            "Copy this profile's progress to a new .sav file.",
             "Reboot with the current in-game save.", "Close the Player.",
             "Return to gameplay."};
         text(24,282,draft.isDS() && row == 8 ? "Edit DS Action Replay codes for this profile." : help[row],true);

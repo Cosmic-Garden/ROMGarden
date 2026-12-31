@@ -34,6 +34,9 @@ public:
     std::vector<char> readState(int slot) const;
     std::string stateTime(int slot) const;
     std::vector<std::string> backups() const;
+    void exportNative(const std::filesystem::path& destination) const;
+    void importNative(const std::filesystem::path& source, size_t capacity);
+    void deleteBackup(const std::string& name);
     void backup() const;
     void protect();
     void recover(const std::string& name, size_t capacity);

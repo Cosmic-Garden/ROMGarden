@@ -85,6 +85,34 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         rejects([&]{ save.recover(name, ram.size()); });
         EXPECT(std::ifstream(native, std::ios::binary).get() == 10);
         rejects([&]{ Save busy(game, 1, version); });
+        {
+            Save transfer(game,3,version);
+            std::vector<char> memory(ram.size(),0);
+            transfer.restore(memory);
+            auto exported = game / "transfer.sav";
+            rejects([&]{ transfer.exportNative(exported); });
+            memory[0] = 31;
+            transfer.flush(memory);
+            transfer.exportNative(exported);
+            memory[0] = 42;
+            transfer.flush(memory);
+            rejects([&]{ transfer.exportNative(exported); });
+            auto invalid = game / "short.srm";
+            std::ofstream(invalid).put('x');
+            rejects([&]{ transfer.importNative(invalid,memory.size()); });
+            EXPECT(transfer.backups().empty());
+            transfer.importNative(exported,memory.size());
+            transfer.restore(memory);
+            EXPECT(memory[0] == 31 && transfer.backups().size() == 1);
+            auto original = transfer.backups().front();
+            rejects([&]{ transfer.deleteBackup("../"+original); });
+            transfer.recover(original,memory.size());
+            transfer.restore(memory);
+            EXPECT(memory[0] == 42);
+            transfer.deleteBackup(original);
+            rejects([&]{ transfer.deleteBackup(original); });
+            EXPECT(transfer.backups().size() == 1 && fs::exists(exported));
+        }
         Save other(game, 2, version);
         rejects([&]{ save.renameProfile(2, "Busy"); });
         other.remember();
