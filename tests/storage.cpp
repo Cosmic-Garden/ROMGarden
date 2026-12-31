@@ -49,6 +49,17 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         state = core.snapshot();
         save.writeState(0, state);
         save.writeState(9, state);
+        EXPECT(save.preview(9).pixels.empty());
+        std::vector<uint16_t> pixels(256*384, 0x07e0);
+        save.writeState(9,state,pixels,256,384);
+        auto image = save.preview(9);
+        EXPECT(image.width == 128 && image.height == 192 && image.pixels.front() == 0x07e0);
+        EXPECT(save.readState(9) == state);
+        std::ofstream(first / "States/slot-9.state.preview",std::ios::binary).put('!');
+        EXPECT(save.preview(9).pixels.empty() && save.readState(9) == state);
+        save.recordPlay(61000);
+        save.recordPlay(500);
+        EXPECT(save.playtime(1) == 61500 && save.playtime(2) == 0);
         EXPECT(save.stateTime(0) != "Empty" && save.stateTime(1) == "Empty");
         EXPECT(save.readState(9) == state);
         ram[0] = 23;

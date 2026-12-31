@@ -167,9 +167,10 @@ void Save::flush(std::span<char> ram) {
 }
 
 // Keep metadata and payload in one atomic file. Only native game.sav stays raw.
-void Save::pack(const fs::path& path, std::span<const char> bytes, bool state) const {
+void Save::pack(const fs::path& path, std::span<const char> bytes, bool state, const std::string& previewId) const {
     Json meta = {{"format",1},{"rom",game.filename().string()},{"profile",profile},
         {"kind",state ? "state" : "save"},{"core",version},{"time",stamp()},{"sha256",hash(bytes)}};
+    if (!previewId.empty()) meta["preview"] = previewId;
     std::string data = meta.dump() + "\n";
     data.append(bytes.data(), bytes.size());
     atomicWrite(path, data, state);
@@ -194,8 +195,75 @@ fs::path Save::statePath(int slot) const {
     return folder / "States" / (slot ? "slot-" + std::to_string(slot) + ".state" : "quick.state");
 }
 
-void Save::writeState(int slot, std::span<const char> bytes) {
-    pack(statePath(slot), bytes, true);
+uint64_t Save::playtime(int id) const {
+    if (id < 1 || id > 9) return 0;
+    try {
+        auto path = game / "Profiles" / (id == 1 ? "default" : std::to_string(id)) / "profile.json";
+        if (!fs::exists(path)) return 0;
+        auto meta = Json::parse(readBytes(path,16384));
+        if (meta.at("id") == id && meta.at("rom") == game.filename().string() &&
+            meta["playedMs"].is_number_unsigned()) return meta["playedMs"].get<uint64_t>();
+    } catch (const std::exception&) {}
+    return 0;
+}
+
+void Save::recordPlay(uint64_t milliseconds) {
+    auto path = folder / "profile.json";
+    auto meta = Json::parse(readBytes(path,16384));
+    if (meta.at("id") != profile || meta.at("rom") != game.filename().string() ||
+        (meta.contains("playedMs") && !meta["playedMs"].is_number_unsigned()))
+        throw std::runtime_error("Invalid profile timer.");
+    auto old = meta.value("playedMs",uint64_t{0});
+    if (milliseconds > UINT64_MAX - old) throw std::runtime_error("Invalid playtime.");
+    meta["playedMs"] = old + milliseconds;
+    atomicWrite(path,meta.dump(2));
+}
+
+// Keep the raw state payload compatible. A stale or missing image cannot
+// replace a good preview or prevent a state from loading.
+void Save::writeState(int slot, std::span<const char> bytes, std::span<const uint16_t> frame,
+                      unsigned width, unsigned height) {
+    auto path = statePath(slot);
+    std::string image;
+    if (width && height && width <= 4096 && height <= 4096 && frame.size() == size_t(width)*height) {
+        const unsigned w = std::min(164u, std::max(1u,192*width/height));
+        const unsigned h = std::max(1u,w*height/width);
+        if (h <= 192) {
+            image += char(w);
+            image += char(h);
+            for (unsigned y = 0; y < h; ++y)
+                for (unsigned x = 0; x < w; ++x) {
+                    auto pixel = frame[(y*height/h)*width + x*width/w];
+                    image += char(pixel & 255);
+                    image += char(pixel >> 8);
+                }
+        }
+    }
+    pack(path,bytes,true,image.empty() ? std::string{} : hash(image));
+    if (!image.empty()) {
+        try { atomicWrite(path += ".preview",image); }
+        catch (const std::exception&) { throw std::runtime_error("State saved. Preview unavailable."); }
+    }
+}
+
+StatePreview Save::preview(int slot) const {
+    try {
+        auto path = statePath(slot);
+        std::ifstream input(path,std::ios::binary);
+        char header[4096];
+        if (!input.getline(header,sizeof header)) return {};
+        const auto meta = Json::parse(header);
+        if (!meta.contains("preview") || meta.at("profile") != profile ||
+            meta.at("rom") != game.filename().string()) return {};
+        auto data = readBytes(path += ".preview",2 + 164*192*2);
+        if (data.size() < 4 || meta["preview"] != hash(data)) return {};
+        const int w = uint8_t(data[0]), h = uint8_t(data[1]);
+        if (!w || !h || w > 164 || h > 192 || data.size() != 2 + size_t(w*h*2)) return {};
+        StatePreview result{w,h};
+        for (int i = 0; i < w*h; ++i)
+            result.pixels.push_back(uint8_t(data[2+2*i]) | (uint8_t(data[3+2*i]) << 8));
+        return result;
+    } catch (const std::exception&) { return {}; }
 }
 
 std::vector<char> Save::readState(int slot) const {

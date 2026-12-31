@@ -17,6 +17,8 @@ Press Esc on the keyboard or hold the touchpad for one second to request exit.
 Without a touchpad, press View and Menu (Xbox), Minus and Plus (Nintendo),
 or Back and Start together. Tap for settings or hold for one second to exit.
 To correct button labels, right-click the library tray icon > Controller layout.
+The Saves tab shows session and profile playtime. Highlight a state slot
+to preview its saved frame. Older states may have no preview.
 Save in the game before closing. Save states are separate snapshots and
 may be incompatible with another core version.
 

@@ -786,7 +786,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         tabX += width + 20;
     }
     if (page == 3) {
+        text(248,16,"Session " + sessionTime);
         text(24, 72, "Playing   " + std::to_string(profile) + " / " + names[profile], true);
+        text(370,72,times[profile],true);
         for (int i = 0; i < int(std::size(saveRows)); ++i) {
             int y = 92 + i * 15;
             if (row == i) {
@@ -916,6 +918,15 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             store ? "Save state" : "Load state", true);
         if (profiles) prompt(315,19,SDL_GAMEPAD_BUTTON_WEST,"F2","Rename");
         else text(226,19,names[profile]);
+        const bool slots = !profiles && !restore;
+        if (slots) {
+            const auto& image = previews[slot];
+            r.color(27,37,50);
+            r.fill({286,48,176,200});
+            if (!image.pixels.empty())
+                r.preview(image.pixels,image.width,image.height,374-image.width/2,148-image.height/2);
+            else text(330,144,stateTimes[slot] == "Empty" ? "Empty slot" : "No preview");
+        }
         int count = profiles ? 9 : restore ? int(backups.size()) : 10;
         int selected = profiles ? target - 1 : restore ? backupIndex : slot;
         int first = std::clamp(selected - 4, 0, std::max(0, count - 10));
@@ -923,7 +934,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             int y = 54 + (i - first) * 20;
             bool highlight = selected == i;
             if (highlight) {
-                SDL_FRect bar{18.f,float(y-5),444.f,18.f};
+                SDL_FRect bar{18.f,float(y-5),slots ? 258.f : 444.f,18.f};
                 r.color(35, 52, 65);
                 r.fill(bar);
                 text(24,y,">",true);
@@ -931,13 +942,14 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             if (profiles) {
                 text(44,y,std::to_string(i+1),highlight);
                 text(80,y,names[i+1].empty() ? "New profile" : names[i+1],highlight);
+                text(275,y,times[i+1],highlight);
                 if (profile == i+1) text(376,y,"Playing",true);
             } else if (restore) {
                 text(44,y,backups[i].substr(0,28),highlight);
                 if (highlight) text(333,y,std::to_string(i+1)+" / "+std::to_string(count));
             } else {
                 text(44,y,i ? "Slot " + std::to_string(i) : "Quick",highlight);
-                text(244,y,stateTimes[i],highlight);
+                text(115,y,stateTimes[i],highlight);
             }
         }
         std::string help;

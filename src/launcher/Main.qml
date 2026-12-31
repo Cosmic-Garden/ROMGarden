@@ -7,6 +7,9 @@ Rectangle {
     focus: true
     readonly property color mint: "#85e0b2"
     readonly property color quiet: "#a5b4c9"
+    function playTime(minutes) {
+        return minutes >= 60 ? Math.floor(minutes/60) + "h " + minutes%60 + "m" : minutes + "m"
+    }
     property int section: 0
     property int platform: 0
     property bool controller: false
@@ -606,7 +609,7 @@ Rectangle {
                 Label {
                     x: root.list ? 76 : 16; y: root.list ? 32 : 198; color: root.quiet
                     width: parent.width-x-20; font.pixelSize: 13
-                    text: card.modelData.platform + "   ·   " + (!card.modelData.available ? "Missing ROM" : card.modelData.played || card.modelData.source)
+                    text: card.modelData.platform + "   ·   " + (!card.modelData.available ? "Missing ROM" : card.modelData.minutes ? root.playTime(card.modelData.minutes) + " played" : card.modelData.played || card.modelData.source)
                 }
                 MouseArea {
                     id: hover
@@ -904,7 +907,7 @@ Rectangle {
             MouseArea { anchors.fill: parent }
             Label {
                 x: 28; y: 20; color: root.mint
-                text: root.removing ? "REMOVE FROM LIBRARY?" : root.importing ? "ROMGARDEN   /   LIBRARY" : root.game ? root.game.platform + "   /   " + root.game.source : ""
+                text: root.removing ? "REMOVE FROM LIBRARY?" : root.importing ? "ROMGARDEN   /   LIBRARY" : root.game ? root.game.platform + "   /   " + root.game.source + "   /   " + root.playTime(root.game.minutes) + " played" : ""
             }
             Label {
                 x: 28; y: 50; width: 464; font.pixelSize: 21; font.weight: Font.DemiBold

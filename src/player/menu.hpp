@@ -1,5 +1,6 @@
 #pragma once
 #include "settings.hpp"
+#include "save.hpp"
 #include <string>
 #include <vector>
 
@@ -29,7 +30,9 @@ struct Menu {
     void typeCode(std::string_view input);
     int profile = 1, target = 1, slot = 0, backupIndex = 0;
     std::vector<std::string> backups;
-    std::array<std::string, 10> stateTimes{}, names{};
+    std::array<std::string, 10> stateTimes{}, names{}, times{};
+    std::array<StatePreview,10> previews;
+    std::string sessionTime;
     bool renaming{}, lowercase{}, confirmSwitch{}, confirmState{};
     bool speedMenu{};
     int speedRow{};
