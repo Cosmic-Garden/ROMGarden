@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-ROMGarden-Noncommercial-1.0
 cmake_minimum_required(VERSION 3.24)
-project(ROMGarden VERSION 1.2.4 LANGUAGES C CXX)
+project(ROMGarden VERSION 1.2.5 LANGUAGES C CXX)
 configure_file(assets/version.rc.in version.rcinc @ONLY)
 enable_language(RC)
 include(FetchContent)

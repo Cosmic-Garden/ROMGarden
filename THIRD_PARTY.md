@@ -1,3 +1,6 @@
+The launcher uses static liblzma from XZ Utils 5.8.5 under 0BSD (Licenses/liblzma.txt).
+https://github.com/tukaani-project/xz/releases/tag/v5.8.5
+
 SDL 3.2.28 uses the zlib license (SDL3.txt). The Libretro API header contains its permission notice.
 nlohmann/json 3.11.3 uses the MIT license (json.txt).
 

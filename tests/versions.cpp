@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QJsonArray>
 #include <QtEndian>
+#include <lzma.h>
 #include <iostream>
 
 #define CHECK(x) do { if (!(x)) throw std::runtime_error("Failed " #x); } while(false)
@@ -42,6 +43,45 @@ QByteArray checksums(QByteArray patch, QByteArray source, QByteArray target) {
 }
 
 void patches() {
+    // xdelta3: application header, source COPY and ADD, target Adler-32.
+    auto xd = QByteArray::fromHex("d6c3c400040161 050400 0d 0500010201 058401ac 21 1402 00");
+    CHECK(patch::apply("abcd",xd) == "abcd!");
+    fails([&]{ patch::apply("abce",xd); });
+    for (int i=0; i<xd.size(); ++i) fails([&]{ patch::apply("abcd",xd.left(i)); });
+    auto vcd = QByteArray::fromHex("d6c3c40000");
+    auto decode = [&](const char* windows) {
+        return patch::apply("abcd",vcd+QByteArray::fromHex(windows));
+    };
+    CHECK(decode("00 0a 0900020300 6162 020008") == "abbbbbbbb");
+    CHECK(decode("00 0a 0900020300 6162 020008 020400 07 0400000101 1400") == "abbbbbbbbabbb");
+    CHECK(decode("010400 08 0500010101 21 a300") == "!abcd");
+    CHECK(decode("010400 08 0500010101 21 f700") == "abcd!");
+    CHECK(decode("010400 0b 0c00000303 143474 000000") == "abcdabcdabcd");
+    CHECK(decode("00 09 0900010201 41 0228 01") == "AAAAAAAAA");
+    fails([&]{ decode("00 07 0400000101 1400"); });
+    fails([&]{ decode("00 07 0401000101 1400"); });
+    fails([&]{ decode("00 ffffffff7f"); });
+    fails([&]{ decode("010400 07 0400000101 1401"); });
+    // xdelta3 uses sync-flushed LZMA2 rather than a finished .xz stream.
+    lzma_stream encoder = LZMA_STREAM_INIT;
+    CHECK(lzma_easy_encoder(&encoder,1,LZMA_CHECK_NONE) == LZMA_OK);
+    QByteArray plain(100,'Z'), compressed(256,0);
+    encoder.next_in = reinterpret_cast<const uint8_t*>(plain.constData());
+    encoder.avail_in = plain.size();
+    encoder.next_out = reinterpret_cast<uint8_t*>(compressed.data());
+    encoder.avail_out = compressed.size();
+    CHECK(lzma_code(&encoder,LZMA_SYNC_FLUSH) == LZMA_STREAM_END);
+    compressed.chop(encoder.avail_out);
+    lzma_end(&encoder);
+    CHECK(compressed.size() < 100);
+    auto packed = QByteArray::fromHex("d6c3c400010200");
+    packed.append(char(8+compressed.size())).append(char(100)).append(char(1))
+          .append(char(1+compressed.size())).append(char(2)).append(char(0))
+          .append(char(100)).append(compressed).append(char(1)).append(char(100));
+    CHECK(patch::apply("abcd",packed) == plain);
+    packed[14] = 0;
+    fails([&]{ patch::apply("abcd",packed); });
+
     CHECK(patch::crc("123456789") == 0xcbf43926);
     auto ips = QByteArray("PATCH") + QByteArray::fromHex("0000010000000258") + "EOF";
     CHECK(patch::apply("abcd",ips) == "aXXd");
