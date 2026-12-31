@@ -99,6 +99,8 @@ void Menu::requestExit(const Settings& settings, bool controller) {
 }
 
 void Menu::moveStick(int x, int y, Uint64 now) {
+    // The import prompt tracks real axis events, not held navigation repeats.
+    if (pending == SaveAction::ImportSave) return;
     if (capturing || confirmExit || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
         waitForCenter = true;
         return;
@@ -380,6 +382,20 @@ void Menu::handleSpeed(SDL_Scancode key, SDL_GamepadButton pad, bool select, boo
 }
 
 bool Menu::handle(SDL_Event e) {
+    if (pending == SaveAction::ImportSave) {
+        if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.motion.xrel || e.motion.yrel)
+                gamepad = false;
+            return false;
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.axis < importAxes.size()) {
+            auto& moved = importAxes[e.gaxis.axis];
+            const int strength = std::abs(int(e.gaxis.value));
+            if (strength < 10000) moved = false;
+            if (!moved && strength >= 17000) moved = gamepad = true;
+            return false;
+        }
+    }
     // Menu actions use the printed A/B. Binding capture keeps physical buttons.
     if (!capturing && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && draft.family == controls::Layout::Nintendo) {
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) e.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;

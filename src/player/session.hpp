@@ -157,6 +157,8 @@ struct Session {
                     menu.notice = "In-game save exported and verified.";
                 } else {
                     menu.importPath = path;
+                    menu.importAxes.fill(false);
+                    menu.gamepad = false;
                     menu.pending = SaveAction::ImportSave;
                     menu.waitForCenter = true;
                 }

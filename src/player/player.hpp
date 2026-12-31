@@ -411,6 +411,10 @@ struct Player : Host {
             }
             if (SDL_GetKeyboardFocus() != window) continue;
             if (menu.active && menu.pending == SaveAction::ImportSave &&
+                (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && pad && e.gaxis.which == SDL_GetGamepadID(pad))))
+                menu.handle(e);
+            if (menu.active && menu.pending == SaveAction::ImportSave &&
                 e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
                 // The game presentation has been restored since drawing the overlay.
                 // Hit-test in output pixels, independent of the game's letterboxing.

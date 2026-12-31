@@ -42,6 +42,7 @@ struct Menu {
     void typeName(std::string_view input);
     void handlePicker(const SDL_Event& e, bool select, bool cancel);
     std::filesystem::path importPath;
+    std::array<bool, SDL_GAMEPAD_AXIS_COUNT> importAxes{};
     mutable SDL_FRect panelBounds{};
     void clickImport(float x, float y);
     SaveAction pending{}, action{};
