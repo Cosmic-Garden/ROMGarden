@@ -22,37 +22,40 @@ This branch adds a smaller fast-forward indicator and a sort menu in grid and li
 
 ROMGarden includes melonDS DS 1.4.0 (`Cores/melondsds_libretro.dll`). If you used the earlier SkyEmu prototype, keep that folder intact. Its states are incompatible and native save sizes may differ. Use a separate copy for testing and verify Continue before relying on a new profile.
 
-Import a local uncompressed **.nds** file, place it beside the executables, or open it directly with the Player. Choose **NDS** in the platform filter. Both 256×192 screens appear vertically by default. Click and drag on the lower screen, or use the right stick to aim and L2 to touch. Leave L2 unassigned to other actions to use the stylus. DS X and Y default to C and V on the keyboard or Triangle and Square on DualSense. Remap them under Keyboard or Gamepad. The DS Player uses **Config/player-nds.json** to keep your existing bindings intact.
+Import a local uncompressed **.nds** file, place it beside the executables, or open it directly with the Player. Choose **NDS** in the platform filter. Both 256×192 screens appear vertically by default. With the mouse, click and drag on the lower screen. On DualSense, aim with the right stick and press L2 to touch. Leave L2 unassigned to other actions to use the stylus. DS X and Y default to C and V on the keyboard or Triangle and Square on DualSense. Remap them under Keyboard or Gamepad. The DS Player uses **Config/player-nds.json** to keep your existing bindings intact.
 
-In Settings, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. **Swap screens** or **F2** exchanges the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
+In Settings, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
 
-Hold **F3** to simulate blowing into the DS microphone. The Player never opens a real microphone. Existing key bindings take priority over F2 and F3. Under **Saves → Cheat codes**, enter Action Replay lines of 16 hex digits each, separated by newlines or `+`. They run together as one group when enabled for the session. Back up first. Actual code effects and microphone reactions need game-specific testing.
+Hold **F3** on the keyboard to simulate blowing into the DS microphone. The Player never opens a real microphone. Existing key bindings take priority over F2 and F3. Under **Saves → Cheat codes**, enter Action Replay lines of 16 hex digits each, separated by newlines or `+`. They run together as one group when enabled for the session. Back up first. Actual code effects and microphone reactions need game-specific testing.
 
 The core uses replacement BIOS code and cartridge-specific save sizes. Save in-game before closing. DS games accept IPS, BPS and UPS patches through the library. IPS has a 24-bit offset limit. DSi and multiplayer remain unavailable. Compatibility and fast-forward performance vary by game and computer.
 
 ## Browse the library
 
-Open **ROMGarden.exe** in the extracted folder. Opening it again restores and focuses the existing library window for that folder. The browser finds loose GB, GBC, GBA and NDS files beside it. Use **Refresh library** after adding or moving files. This rescans the local files and rebuilds the search database. For a cover, place a matching PNG or JPEG beside the ROM, such as `Orchard.png` beside `Orchard.gba`. The sprout appears when artwork is missing or unreadable. Use the adjacent grid and list icons to change views. The browser reads files locally without moving ROMs or changing saves. Click a card for details or its star to toggle a favourite. Choose **Play** to start a separate Player with the last selected profile. With a game highlighted, press Enter or Cross twice to open details and choose Play.
+Open **ROMGarden.exe** in the extracted folder. Opening it again restores and focuses the existing library window for that folder. The browser finds loose GB, GBC, GBA and NDS files beside it. Use **Refresh library** after adding or moving files. This rescans the local files and rebuilds the search database. For a cover, place a matching PNG or JPEG beside the ROM, such as `Orchard.png` beside `Orchard.gba`. The sprout appears when artwork is missing or unreadable. Use the adjacent grid and list icons to change views. The browser reads files locally without moving ROMs or changing saves. Click a card for details or its star to toggle a favourite. Choose **Play** to start a separate Player with the last selected profile. With a game highlighted, press **Enter** twice on the keyboard or **Cross** twice on DualSense to open details and choose Play.
 
 **Sorting in v1.2.1**
 
-Choose **All games** or **Favourites**, then open Sort with **T** or **R2**. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
+Choose **All games** or **Favourites**, then open Sort with **T** on the keyboard or **R2** on DualSense. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
 
 | Library action | Keyboard | DualSense |
 | --- | --- | --- |
-| Navigate and inspect | Arrows, Enter, Esc | D-pad or left stick, Cross, Circle |
+| Navigate | Arrow keys | D-pad or left stick |
+| Open details / go back | Enter / Esc | Cross / Circle |
 | Switch tabs | Q / E | L1 / R1 |
 | Sort games (v1.2.1) | T | R2 on touchpad controllers, or Square then D-pad left or right |
-| Favourite, grid/list | F, V | Create, Triangle |
+| Toggle favourite | F | Create |
+| Switch grid/list view | V | Triangle |
 | Previous / next platform | Page Up / Page Down | Square, then D-pad and Cross |
-| Open platform dropdown, refresh | P, F5 | Square, Options |
+| Open platform dropdown | P | Square |
+| Refresh library | F5 | Options |
 | Import | I | L2 |
-| Selected game screenshots | S | R3 |
-| Open Recycle Bin | B | L3 |
+| Open selected game screenshots | S | Press the right stick inward (R3) |
+| Open Recycle Bin | B | Press the left stick inward (L3) |
 | Exit library | Alt+F4 | Hold the touchpad (RT without a touchpad) for two seconds until the ring fills. Release early to cancel. |
 | Search titles | / then type, Enter to finish | Use a keyboard |
 
-Hold the D-pad or left stick to scroll. Direction changes take effect without returning the stick to centre. Release held inputs after switching back to the library. Refresh keeps the selected game when it is still listed.
+On a controller, hold a direction on the D-pad or tilt the left stick to scroll. Direction changes take effect without returning the stick to centre. Release held inputs after switching back to the library. Refresh keeps the selected game when it is still listed.
 
 ## Playing from the library
 
@@ -75,7 +78,20 @@ Close the game. Open its card, choose **Remove from library**, then **Move to Re
 
 ## Recycle Bin
 
-Choose the bin beside **Refresh library**, press B or click the left stick (L3). The bin includes games removed with v0.7.0. It shows each entry's file sizes and their total. The short code on each row identifies its subfolder in Removed. Use up/down to choose a game and left/right to select an action. Enter or Cross activates it. Esc or Circle goes back.
+Open the Recycle Bin with the mouse, keyboard or controller.
+
+- **Mouse** — Click the bin icon beside **Refresh library**.
+- **Keyboard** — Press **B**.
+- **DualSense** — Press the left stick inward (**L3**).
+
+| Action | Keyboard | DualSense |
+| --- | --- | --- |
+| Choose a game | Up / Down arrow keys | D-pad or left stick up / down |
+| Choose an action | Left / Right arrow keys | D-pad or left stick left / right |
+| Confirm | Enter | Cross |
+| Go back | Esc | Circle |
+
+The bin lists removed games, including entries from v0.7.0. It shows each game's size and the total space used. The short code on each row identifies its subfolder in `Removed`.
 
 - **Restore** returns the entry to its original path and refreshes the library. A conflicting filename or managed game ID blocks restoration. Shortcuts need their original paths to work.
 - **Delete permanently** erases one selected entry. For a loose ROM, shared progress stays in Data. For a managed game, all versions, artwork, saves, states and backups in its folder are deleted. Its external import source stays untouched.
@@ -85,7 +101,7 @@ Both deletion actions start with Cancel selected. Confirmed deletion bypasses th
 
 ## Import and manage a game
 
-Choose **Import** (I or L2), then **Import ROM**, **Apply patch to a base ROM** or **Scan folder**. You can also drop one local file or folder on the library. Folder scans review supported files at the top level individually. Use the keyboard or mouse in file and confirmation dialogs. Cancel stops the remaining scan.
+Click **Import**, press **I** on the keyboard or press **L2** on DualSense. Choose **Import ROM**, **Apply patch to a base ROM** or **Scan folder**. You can also drop one local file or folder on the library. Folder scans review supported files at the top level individually. Use the keyboard or mouse in file and confirmation dialogs. Cancel stops the remaining scan.
 
 - Import checks the game and copies it into a new folder with a permanent ID. Progress windows show when the launcher is checking or copying a game. You can cancel at the title and confirmation prompts. The new card appears without rescanning other games. Refresh to pick up unrelated changes on disk.
 - Import leaves the source untouched. A loose file beside the launcher will still appear as a separate card. Confirm duplicate titles or identical files only when you want another entry. If the Player has matching progress, you can copy it or start fresh. Close the game first.
@@ -114,7 +130,7 @@ Keep IDs unique and stable. Cover (PNG or JPEG) and ISO date are optional. Missi
 
 ## Local artwork
 
-For a managed game, close the Player and open **Artwork** in game details. Click **Cover** on the left or **Icon** on the right. You can also select a preview with Left or Right and open it with Enter or Cross. Choose **Change cover** or **Change icon** to pick a PNG or JPEG up to 16 MiB and 32 megapixels in the Windows file dialog.
+For a managed game, close the Player and open **Artwork** in game details. Click **Cover** on the left or **Icon** on the right. On the keyboard, use the Left and Right arrow keys, then press Enter. On DualSense, use the D-pad, then press Cross. Choose **Change cover** or **Change icon** to pick a PNG or JPEG up to 16 MiB and 32 megapixels in the Windows file dialog.
 
 **Use default** appears on a custom image. Confirm to reset only that preview. Cancel is selected first. Grid and list views both show the cover. Gameplay and new shortcuts use the icon. Each defaults independently to a sprout. Resetting keeps the original file and earlier image copies.
 
@@ -126,7 +142,7 @@ Existing desktop shortcuts keep their previous icons. To update one, remove only
 
 1. Extract the portable ZIP as described above.
 2. Drop a local, uncompressed .gb, .gbc, .gba or .nds file onto **ROMGarden.Player.exe**, or pass the file path as its only argument. No games or external firmware are included.
-3. Save through the game, then press Esc or close the game window normally. Reopen the same game and choose Continue.
+3. Save through the game, then press **Esc** on the keyboard and confirm, or close the game window normally. Reopen the same game and choose Continue.
 
 | Action | Keyboard position | DualSense / SDL gamepad |
 | --- | --- | --- |
@@ -141,11 +157,11 @@ Existing desktop shortcuts keep their previous icons. To update one, remove only
 
 ## Fast-forward and direct shortcuts
 
-Press Space or L3 to toggle 3× speed by default. Existing settings are preserved. Open **Playback → Fast-forward** to select Hold or Toggle, change bindings, hide the indicator or adjust speed in 0.5× steps from 1.5× to 8×. One step above 8× selects Unlimited. Speed depends on the PC and game. Fast-forward defaults to **Keep pitch** for audible playback. Music and effects play faster together while the Player tries to preserve their pitch. At high speeds some sounds may skip or flutter. Choose **Accelerated** for the original higher-pitched sound or **Muted** for silence. Existing muted settings stay muted. Unlimited always mutes. Toggle mode keeps your selection through Settings, Alt+Tab and minimization. Background pause still applies. Disconnecting the controller cancels fast-forward. In Hold mode, release and press the binding again after using settings.
+By default, press **Space** on the keyboard or click the left stick (**L3**) on DualSense to toggle fast-forward at 3× speed. Existing settings are preserved. Open **Playback → Fast-forward** to select Hold or Toggle, change bindings, hide the indicator or adjust speed in 0.5× steps from 1.5× to 8×. One step above 8× selects Unlimited. Speed depends on the PC and game. Fast-forward defaults to **Keep pitch** for audible playback. Music and effects play faster together while the Player tries to preserve their pitch. At high speeds some sounds may skip or flutter. Choose **Accelerated** for the original higher-pitched sound or **Muted** for silence. Existing muted settings stay muted. Unlimited always mutes. Toggle mode keeps your selection through Settings, Alt+Tab and minimization. Background pause still applies. Disconnecting the controller cancels fast-forward. In Hold mode, release and press the binding again after using settings.
 
 Change the speed only in **Playback → Fast-forward → Speed**. L1 and R1 keep their game bindings even while L3 is held. Older settings move fast-forward from R2 to L3 if L3 is free. You can reassign R2 afterward.
 
-The **Saves** tab opens over the paused game. **Take screenshot** saves the original game image without the menu in `Data/<ROM SHA-256>/Screenshots`. Choose **Open screenshots folder** to view the files in Explorer. F12 and R3 capture during gameplay without pausing. Remap them in **Keyboard** and **Gamepad**. Existing bindings take priority.
+The **Saves** tab opens over the paused game. **Take screenshot** saves the original game image without the menu in `Data/<ROM SHA-256>/Screenshots`. Choose **Open screenshots folder** to view the files in Explorer. During gameplay, press **F12** on the keyboard or click the right stick (**R3**) on DualSense to capture without pausing. Remap them in **Keyboard** and **Gamepad**. Existing bindings take priority.
 
 **Restart game** asks before rebooting. Save through the game first.
 
@@ -157,24 +173,40 @@ The pause menu and startup popup use SDL’s original pixel lettering. Windows G
 
 For four seconds at launch, a hint in the lower-right corner shows settings, exit and fast-forward shortcuts. It starts with controller prompts if a gamepad is connected, follows keyboard or gamepad button input and disappears on gameplay input. Disable **Show startup hints** on Playback to hide it on future launches.
 
-Press **F1** during gameplay. The game pauses. Prompts follow the last input. Switch pages with Shift+Tab and Tab or L1 and R1. Use arrows, the D-pad or the left stick to move and adjust. Enter or × selects a row. **Save and exit** (Esc or ○) closes settings and resumes gameplay. Closing the window discards unapplied settings.
+Open Settings during gameplay to pause the game. Prompts follow the last input. Closing the window discards unapplied settings.
 
-A progress ring fills during the one-second controller exit hold. Tap and release within 350 ms to open Settings. Release after that but before the ring fills to cancel. **Exit game** and both gameplay shortcuts ask for confirmation. Press Enter or × to close the Player. Esc or ○ cancels back to the game or the settings page you came from. On Keyboard and Gamepad, remap the shortcut to an unused key, button or trigger. **Exit game (hold)** requires a one-second hold on the controller. Reset the page to restore Esc or touchpad hold. The default Player layout leaves L2 free. Older L2 exit bindings move to the touchpad once. Gameplay remaps are preserved. Save in-game first, as closing only writes existing save RAM.
+| Action | Keyboard | DualSense |
+| --- | --- | --- |
+| Open Settings | F1 | Click and release the touchpad |
+| Previous / next tab | Shift+Tab / Tab | L1 / R1 |
+| Move or adjust | Arrow keys | D-pad or left stick |
+| Select | Enter | Cross |
+| Save and exit Settings | Esc | Circle |
+
+Save in-game before exiting. Closing the Player only writes existing save RAM.
+
+- On the **keyboard**, press **Esc** during gameplay to open the exit prompt. Press Enter to exit or Esc to cancel.
+- On **DualSense**, hold the touchpad down for one second until the ring fills. Press Cross to exit or Circle to cancel. Releasing within 350 ms opens Settings. Releasing after that but before the ring fills cancels the hold.
+
+You can also choose **Exit game** in Settings. Remap the exit shortcuts under **Keyboard** or **Gamepad**. Reset the corresponding page to restore its default. Older L2 exit bindings move to the touchpad once.
 
 - **Playback** starts at 50% volume. Adjust in 5% steps or mute. Choose a resizable window or borderless fullscreen at desktop resolution. Earlier borderless and fullscreen preferences both open in borderless fullscreen. Integer scaling uses whole pixels. Background play and sound continue by default. Minimizing pauses playback. You can change these behaviors independently.
 - **Keyboard** and **Gamepad** each map one input per action. Select an action, then press its new key or button. Reusing a binding swaps the two actions. Esc or a settings shortcut cancels capture. Menu controls stay fixed. Adjust left-stick movement and deadzone on Playback.
-- **Disconnect** pauses by default. Reconnect and press Circle or resume with Esc on the keyboard. Background input is ignored. Release held controls when returning to the game.
+- **Disconnect** pauses by default. Reconnect and press Circle on DualSense or resume with Esc on the keyboard. Background input is ignored. Release held controls when returning to the game.
 
-Use Left/Right on the volume slider to hear the last half-second of game audio at the new level while gameplay stays paused. Silent scenes use a brief tone. Mute and 0% silence the preview.
+Use the keyboard arrow keys or the controller D-pad to move left or right on the volume slider to hear the last half-second of game audio at the new level while gameplay stays paused. Silent scenes use a brief tone. Mute and 0% silence the preview.
 
-Settings apply on resume and persist in `Config/player.json` beside the Player. All games use the same settings. If opening a game reports invalid settings, move the file aside and restart. Preserve Config and Data when upgrading.
+Settings apply on resume. GB, GBC and GBA share `Config/player.json`. Nintendo DS uses `Config/player-nds.json`. If the Player reports invalid settings, move the affected file aside and restart. Preserve Config and Data when upgrading.
 
 ## Profiles, states and recovery
 
-Save through the game before switching profiles or restoring progress. Press F1 or click the touchpad to open **Saves**, the first tab. The top line identifies the playing profile. Open an action with Enter or ×. Choose an item with arrows, D-pad or left stick. Confirm with Enter or × and cancel with Esc or ○.
+Save through the game before switching profiles or restoring progress. Open **Saves**, the first Settings tab. The top line identifies the active profile.
+
+- On the **keyboard**, press F1 to open Settings. Navigate with the arrow keys, confirm with Enter and cancel with Esc.
+- On **DualSense**, click the touchpad to open Settings. Navigate with the D-pad or left stick, confirm with Cross and cancel with Circle.
 
 - **Switch profile** opens a list of nine profiles. Select a different profile, review the current and destination names, then confirm to restart. Cancel returns to the list without switching. The Player remembers the last profile. An explicit launch such as `ROMGarden.Player.exe "game.gba" --profile 2` lets you open another profile alongside the first. One profile can only have one writer.
-- **Rename** the highlighted profile with F2 or Square. Type up to 22 printable ASCII characters and press Enter. On a controller, choose characters with ×, use Triangle to delete, R1 to change case and Options to save the name. Renaming keeps the same profile ID and does not switch games.
+- **Rename** keeps the same profile ID. On the keyboard, press F2, type up to 22 printable ASCII characters and press Enter. On DualSense, press Square to start editing. Use Cross to add a character, Triangle to delete, R1 to change case and Options to save.
 - **Save state** and **Load state** each open a slot list with Quick and 1–9. Select a slot, then confirm to save, overwrite or load. Cancel returns to the slot list. After saving, a green banner names the slot in the Saves menu. After loading, the slot appears over gameplay for two seconds. Load checks game, profile, core name/version and checksum. The game boots normally on the next launch. Native in-game saves remain separate.
 - **Back up in-game save** creates a timestamped, verified copy of the playing profile's native save. Open **Restore backup**, select a timestamp and confirm to restart. The Player protects existing native progress before a restore or state load. Backups stay on disk until manually removed.
 
@@ -190,9 +222,11 @@ Byte-identical loose files share profiles. Managed imports have independent prof
 
 Open **Saves → Cheat codes** on a spare profile. Back up first. Codes can damage progress and turning them off cannot reverse changes already written to memory or a save.
 
-1. Choose **Edit codes**. Type hexadecimal codes or paste with Ctrl+V or Triangle. Separate lines with + or paste multiple lines together. Use Backspace to erase one character, Delete or Square to clear the field, and Esc or Circle to discard edits.
-2. Save with Enter or Cross. An empty field removes the saved group. Use 12 or 16 hex digits per GBA line, or 6, 8 or 9 per GB/GBC line. Up to 64 lines are stored together in the profile's cheats.json.
-3. Select **Enable for this session** to send the group to mGBA. The core cannot confirm a code works. Return here to disable the group. Editing, restarting, switching profiles or starting a new game leaves codes off. The Player never downloads codes.
+1. Choose **Edit codes**. Separate lines with `+` or paste multiple lines together.
+   - **Keyboard** — Type hexadecimal codes or paste with Ctrl+V. Backspace erases one character, Delete clears the field and Esc discards edits.
+   - **DualSense** — Triangle pastes, Square clears the field and Circle discards edits.
+2. Press Enter on the keyboard or Cross on DualSense to save. An empty field removes the saved group. Each line takes 6, 8 or 9 hex digits for GB/GBC, 12 or 16 for GBA, and 16 for DS. Up to 64 lines are stored together in the profile's cheats.json.
+3. Select **Enable for this session** to send the group to the emulator. The core cannot confirm a code works. Return here to disable the group. Editing, restarting, switching profiles or starting a new game leaves codes off. The Player never downloads codes.
 
 ## Build and test
 
