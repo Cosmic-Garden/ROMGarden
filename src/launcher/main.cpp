@@ -211,6 +211,16 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        // The artwork checks below target the alphabetically first fixture.
+        key(Qt::Key_P);
+        key(Qt::Key_Left);
+        ok &= view.rootObject()->property("sorting").toBool();
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        ok &= catalog.sortOrder() == 1;
+        key(Qt::Key_T);
+        ok &= view.rootObject()->property("platformOpen").toBool();
+        key(Qt::Key_Escape);
         for (int size : {16, 32, 256})
             ok &= app.windowIcon().availableSizes().contains(QSize(size, size));
         key(Qt::Key_I);
