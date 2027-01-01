@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QApplication>
+#include <QInputDialog>
 #include <QPainter>
 #include <QQmlContext>
 #include <QQuickView>
@@ -153,9 +154,12 @@ int main(int argc, char** argv) {
             auto cover = source.filePath("cover.png");
             auto icon = source.filePath("icon.png");
             QImage image(128,160,QImage::Format_RGB32);
-            image.fill(QColor("#343156"));
+            image.fill(QColor("#062a29"));
             QPainter painter(&image);
-            painter.drawImage(16,32,app.windowIcon().pixmap(96).toImage());
+            // Exercise portrait cover fitting with the bundled greenhouse artwork.
+            const QImage garden(":/garden.png");
+            if (garden.isNull()) return 3;
+            painter.drawImage(image.rect(),garden,QRect(803,36,360,450));
             painter.end();
             if (!image.save(cover) || !app.windowIcon().pixmap(64).save(icon)) return 3;
             auto entry = library::importRom(QDir(temp->path()),rom,"Cloud Orchard",cover,false);
@@ -179,6 +183,28 @@ int main(int argc, char** argv) {
         }
     }
     Catalog catalog(smoke ? temp->path() : app.applicationDirPath());
+    // Qt widget prompts (rename, confirmation, import progress) share the
+    // saved palette. Native file dialogs retain the operating system style.
+    auto styleDialogs = [&](int index) {
+        const auto colors = catalog.themesList().at(index).toMap();
+        app.setStyleSheet(QStringLiteral(R"css(
+            QDialog { background: %1; color: %2; }
+            QDialog QLabel { color: %2; font: 10pt "Segoe UI"; }
+            QDialog QPushButton { background: %3; color: %2; border: 1px solid %4;
+                padding: 7px 14px; border-radius: 6px; min-width: 66px; }
+            QDialog QPushButton:hover, QDialog QPushButton:focus, QDialog QPushButton:default {
+                background: %5; border-color: %6; color: %6; }
+            QDialog QLineEdit, QDialog QComboBox, QDialog QAbstractItemView {
+                background: %3; color: %2; border: 1px solid %4; border-radius: 5px; padding: 5px;
+                selection-background-color: %5; selection-color: %6; }
+            QDialog QLineEdit:focus, QDialog QComboBox:focus { border-color: %6; }
+            QDialog QProgressBar { border: none; background: %3; max-height: 8px; }
+            QDialog QProgressBar::chunk { background: %6; }
+        )css").arg(colors["background"].toString(),colors["text"].toString(),colors["panel"].toString(),
+                   colors["edge"].toString(),colors["selection"].toString(),colors["accent"].toString()));
+    };
+    styleDialogs(catalog.themeIndex());
+    QObject::connect(&catalog,&Catalog::themeSaved,&app,styleDialogs);
     Actions actions(catalog, smoke ? temp->path() : app.applicationDirPath());
     LibraryView view;
     Sessions sessions(catalog,view,smoke ? temp->path() : app.applicationDirPath(),smoke);
@@ -237,6 +263,29 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        auto themePanel = view.rootObject()->findChild<QQuickItem*>("themePanel");
+        if (!themePanel) { app.exit(18); return; }
+        key(Qt::Key_F1);
+        key(Qt::Key_Right);
+        ok &= themePanel->isVisible() && catalog.themeIndex() == 0 &&
+              view.rootObject()->property("themeIndex").toInt() == 1;
+        if (preview) view.grabWindow().save("themes.png");
+        key(Qt::Key_Escape);
+        ok &= !themePanel->isVisible() && view.rootObject()->property("themeIndex").toInt() == 0;
+        for (int index : {1,2,0}) {
+            key(Qt::Key_F1);
+            key(Qt::Key_Right);
+            key(Qt::Key_Return);
+            ok &= !themePanel->isVisible() && catalog.themeIndex() == index;
+            if (preview) {
+                view.grabWindow().save(QString("theme-%1.png").arg(index));
+                view.resize(1440,620);
+                QCoreApplication::processEvents();
+                view.grabWindow().save(QString("wide-%1.png").arg(index));
+                view.resize(1100,710);
+                QCoreApplication::processEvents();
+            }
+        }
         auto formattedTime = [&](int minutes) {
             QVariant result;
             QMetaObject::invokeMethod(view.rootObject(),"playTime",Q_RETURN_ARG(QVariant,result),
@@ -323,7 +372,19 @@ int main(int argc, char** argv) {
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
-        if (preview) view.grabWindow().save("managed.png");
+        if (preview) {
+            view.grabWindow().save("managed.png");
+            view.resize(view.minimumSize());
+            QCoreApplication::processEvents();
+            view.grabWindow().save("managed-small.png");
+            view.resize(1100,710);
+            QCoreApplication::processEvents();
+            QInputDialog rename;
+            rename.setLabelText("Game title");
+            rename.setTextValue("Cloud Orchard");
+            rename.adjustSize();
+            rename.grab().save("rename-dialog.png");
+        }
         key(Qt::Key_Escape);
         key(Qt::Key_C);
         key(Qt::Key_Return); // New collection
@@ -331,6 +392,9 @@ int main(int argc, char** argv) {
         QCoreApplication::sendEvent(&view,&typeName);
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().isEmpty();
+        auto emptyLibrary = view.rootObject()->findChild<QQuickItem*>("libraryEmpty");
+        ok &= emptyLibrary && emptyLibrary->isVisible();
+        if (preview) view.grabWindow().save("empty-collection.png");
         key(Qt::Key_Up);
         auto searchFor = [&](const QString& text) {
             key(Qt::Key_Slash);
@@ -477,7 +541,10 @@ int main(int argc, char** argv) {
         ok &= catalog.games().size() == 1;
         searchFor("zzz");
         ok &= catalog.games().isEmpty();
+        ok &= emptyLibrary && emptyLibrary->isVisible();
+        if (preview) view.grabWindow().save("empty-search.png");
         searchFor("orchard");
+        ok &= emptyLibrary && !emptyLibrary->isVisible();
         ok &= catalog.games().size() == 1;
         key(Qt::Key_V);
         ok &= view.rootObject()->property("list").toBool();
@@ -532,6 +599,15 @@ int main(int argc, char** argv) {
             SDL_SetJoystickVirtualButton(joystick, button, false);
             sample();
         };
+        shoulderTap(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        ok &= view.rootObject()->property("settingsSelected").toBool();
+        shoulderTap(SDL_GAMEPAD_BUTTON_SOUTH);
+        ok &= themePanel->isVisible();
+        shoulderTap(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        ok &= view.rootObject()->property("themeIndex").toInt() == 2;
+        if (preview) view.grabWindow().save("theme-controller.png");
+        shoulderTap(SDL_GAMEPAD_BUTTON_EAST);
+        ok &= !themePanel->isVisible() && view.rootObject()->property("themeIndex").toInt() == 0;
         for (int section : {0,1}) {
             shoulderTap(section ? SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER : SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
             ok &= groupsPanel->isVisible();
@@ -703,6 +779,24 @@ int main(int argc, char** argv) {
               catalog.games().value(index()).toMap()["id"].toString() == selected &&
               grid->property("contentY").toDouble() > 0;
         if (preview) view.grabWindow().save("scrolled.png");
+        auto rail = view.rootObject()->findChild<QQuickItem*>("libraryRail");
+        if (rail && rail->isVisible()) {
+            auto dragRail = [&](QEvent::Type type, qreal y) {
+                const auto pos = rail->mapToScene(QPointF(rail->width()/2,y));
+                QMouseEvent event(type,pos,view.mapToGlobal(pos.toPoint()),
+                    type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                    type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,Qt::NoModifier);
+                QCoreApplication::sendEvent(&view,&event);
+            };
+            dragRail(QEvent::MouseButtonPress,rail->height()-2);
+            const auto bottom = grid->property("contentY").toReal();
+            dragRail(QEvent::MouseMove,2);
+            dragRail(QEvent::MouseButtonRelease,2);
+            ok &= bottom > 0 && grid->property("contentY").toReal() < bottom;
+        } else {
+            qWarning("Missing scroll bar for overflowing library");
+            ok = false;
+        }
         holdExit(true,10);
         holdExit(false,70);
         ok &= !view.rootObject()->property("importing").toBool();
