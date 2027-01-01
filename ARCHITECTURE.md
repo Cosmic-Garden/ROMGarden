@@ -40,7 +40,7 @@ The Player briefly shows device-specific settings and exit shortcuts at launch. 
 
 **Confirmed • Modern minimalism with subtle retro and Cosmic Garden details.** Keep the interface restrained and let individual games stand out.
 
-**Library styling in v1.2.9** Use a responsive dusk greenhouse banner, deep teal surfaces, pale text, mint focus outlines and a pixel wordmark. Bundle the garden artwork with the launcher. Use a botanical frame and the sprout for games without covers. Keep the existing controls, search, collections and playtime visible. The Player retains its separate pixel overlay. Avoid decorative animation during gameplay.
+**Library styling in v1.2.9** Use a responsive dusk greenhouse banner, deep teal surfaces, pale text, mint focus outlines and a pixel wordmark. Bundle the garden artwork with the launcher. Use a botanical frame and the sprout for games without covers. Keep the existing controls, search, collections and playtime visible. The Player uses matching teal panels and mint focus cues in its separate pixel overlay without embedding launcher artwork. Avoid decorative animation during gameplay.
 
 Make the active choice obvious from across a room with a distinct outline and a shape or text cue. Support controller, mouse and keyboard throughout. Show input prompts appropriate to the device. Test the design with missing artwork, long titles and a small library. Keep normal text contrast at least 4.5 to 1. Preserve the game's own visual identity during play.
 
