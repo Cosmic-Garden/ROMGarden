@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core.hpp"
 #include "settings.hpp"
+#include "save.hpp"
+#include <nlohmann/json.hpp>
+#include <optional>
 #include "../src/shared/game_lock.hpp"
 #include <commdlg.h>
 #include <algorithm>
@@ -21,6 +24,7 @@ struct Probe final : Host {
     SDL_AudioStream* stream{};
     SDL_Gamepad* pad{};
     Settings bindings{true};
+    std::string title = "ROMGarden 3DS preview";
     bool failed{};
     ~Probe() {
         if (pad) SDL_CloseGamepad(pad);
@@ -33,7 +37,7 @@ struct Probe final : Host {
     void open(bool test, int rate) {
         if (test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD) ||
-            !SDL_CreateWindowAndRenderer("ROMGarden 3DS preview",600,720,
+            !SDL_CreateWindowAndRenderer(title.c_str(),600,720,
                 test ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE,&window,&renderer) ||
             !SDL_SetRenderLogicalPresentation(renderer,400,480,SDL_LOGICAL_PRESENTATION_LETTERBOX))
             throw std::runtime_error(SDL_GetError());
@@ -160,9 +164,10 @@ struct Probe final : Host {
 };
 
 static int preview(int argc, wchar_t** argv) {
-    if (argc > 2) return 2;
+    if (argc > 3 || (argc == 3 && std::wstring_view(argv[2]) != L"--smoke")) return 2;
     auto dir = fs::canonical(argv[0]).parent_path();
-    const bool test = argc == 2 && std::wstring_view(argv[1]) == L"--smoke";
+    const bool generated = argc == 2 && std::wstring_view(argv[1]) == L"--smoke";
+    const bool test = generated || argc == 3;
     wchar_t selected[32768]{};
     if (argc == 1) {
         OPENFILENAMEW dialog{sizeof(OPENFILENAMEW)};
@@ -173,11 +178,10 @@ static int preview(int argc, wchar_t** argv) {
         dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
         if (!GetOpenFileNameW(&dialog)) return CommDlgExtendedError() ? 2 : 0;
     }
-    GameLock lock(dir,true);
     auto fixture = dir / "idle.3dsx";
     // 3DSX header, three empty relocation tables, ARM branch to self.
     constexpr uint32_t words[]{0x58534433,0x00080020,0,0,4,0,0,0,0,0,0,0,0,0,0xeafffffe};
-    if (test) {
+    if (generated) {
         if (fs::exists(fixture)) {
             if (fs::file_size(fixture) != sizeof(words)) return 3;
             std::ifstream in(fixture,std::ios::binary);
@@ -196,7 +200,34 @@ static int preview(int argc, wchar_t** argv) {
         if (_wcsicmp(ext.c_str(),L".3dsx") && _wcsicmp(ext.c_str(),L".cci") &&
             _wcsicmp(ext.c_str(),L".3ds")) throw std::runtime_error("Choose .3dsx, .cci or .3ds content.");
     }
+    const auto revision = fixture.parent_path();
+    const auto entry = revision.parent_path().parent_path();
+    const bool managed = revision.parent_path().filename() == L"Game" &&
+        fs::is_regular_file(entry / "game.json");
+    GameLock lock(managed ? entry : dir,true);
     Probe host;
+    std::optional<Save> progress;
+    if (managed) {
+        const auto metadata = entry / "game.json";
+        if (fs::file_size(metadata) > 1024*1024) throw std::runtime_error("Invalid game metadata.");
+        const auto game = nlohmann::json::parse(std::ifstream(metadata));
+        const auto hash = game.at("sha256").get<std::string>();
+        if (hash.size() != 64 || hash.find_first_not_of("0123456789abcdef") != std::string::npos ||
+            fs::u8path(game.at("revision").get<std::string>()) != revision.filename() ||
+            fs::u8path(game.at("rom").get<std::string>()) != fixture.filename())
+            throw std::runtime_error("Game changed. Refresh your library.");
+        const auto data = storagePath(revision / "Data" / hash);
+        host.title = game.at("title").get<std::string>() + " - 3DS preview";
+        progress.emplace(data,1,"Azahar");
+        // Keep the deep NAND hierarchy close to the managed entry root.
+        // The entire entry moves together on removal and restore.
+        host.azaharRoot = entry;
+        const auto attributes = GetFileAttributesW(storagePath(entry / "Azahar").c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+            throw std::runtime_error("Unsupported linked Azahar folder.");
+    } else if (_wgetenv(L"ROMGARDEN_READY")) {
+        throw std::runtime_error("Import a managed 3DS game first.");
+    }
     Core core(dir / "azahar_libretro.dll",host);
     std::cout << core.version() << std::endl;
     auto timing = core.load3ds(fixture);
@@ -206,12 +237,28 @@ static int preview(int argc, wchar_t** argv) {
     if (test) host.checkInput();
     using namespace std::chrono;
     auto next = steady_clock::now();
+    auto started = next;
+    bool playing = false;
     auto interval = nanoseconds(int64_t(1e9/timing.fps));
     for (int i=0; !host.shutdown && !host.failed && (test ? i<30 : host.poll()); ++i) {
         core.run();
+        if (!playing && host.frames && !host.failed) {
+            if (progress) progress->remember();
+            started = steady_clock::now();
+            playing = true;
+            const auto key = _wgetenv(L"ROMGARDEN_READY");
+            if (key && std::wstring_view(key).starts_with(L"Local\\ROMGarden.Ready.")) {
+                if (HANDLE event = OpenEventW(EVENT_MODIFY_STATE,FALSE,key)) {
+                    SetEvent(event);
+                    CloseHandle(event);
+                }
+            }
+        }
         next = std::max(next+interval,steady_clock::now());
         std::this_thread::sleep_until(next);
     }
+    if (playing && progress)
+        progress->recordPlay(duration_cast<milliseconds>(steady_clock::now()-started).count());
     std::cout << host.frames << " frames " << host.width << "x" << host.height
               << ", " << host.samples << " stereo samples" << std::endl;
     return !host.failed && host.frames >= (test ? 30u : 1u) ? 0 : 5;
@@ -221,6 +268,6 @@ int wmain(int argc, wchar_t** argv) try {
     return preview(argc,argv);
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
-    if (argc == 1) MessageBoxA(nullptr,error.what(),"ROMGarden 3DS preview",MB_OK | MB_ICONERROR);
+    if (argc == 1 || (argc == 2 && _wgetenv(L"ROMGARDEN_READY"))) MessageBoxA(nullptr,error.what(),"ROMGarden 3DS preview",MB_OK | MB_ICONERROR);
     return 1;
 }

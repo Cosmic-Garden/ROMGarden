@@ -182,7 +182,7 @@ struct Core::Api {
 
 Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
 #ifdef ROMGARDEN_AZAHAR_PROBE
-    auto folder = dll.parent_path() / "profile";
+    auto folder = host.azaharRoot.empty() ? dll.parent_path() / "profile" : host.azaharRoot;
     std::filesystem::create_directories(folder);
     auto name = folder.generic_u8string();
     systemDir.assign(name.begin(),name.end());

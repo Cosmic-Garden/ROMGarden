@@ -9,6 +9,7 @@ enum Button { B, Select, Start, Up, Down, Left, Right, A, L, R, Count, DsX = Cou
 
 struct Host {
 #ifdef ROMGARDEN_AZAHAR_PROBE
+    std::filesystem::path azaharRoot;
     int16_t circle[2]{}, cStick[2]{};
     bool zl{}, zr{};
     bool shutdown{};
