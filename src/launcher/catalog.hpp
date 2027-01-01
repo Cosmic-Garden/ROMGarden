@@ -18,7 +18,8 @@ public:
     Q_INVOKABLE int sortOrder() const { return order; }
     Q_INVOKABLE void setSortOrder(int value);
     Q_INVOKABLE void filter(QString text, QString platform, int section, QString collection = {});
-    Q_INVOKABLE QVariantList collections(const QString& game) const;
+    Q_INVOKABLE QVariantList collections() const;
+    Q_INVOKABLE QVariantList collectionGames(const QString& name) const;
     Q_INVOKABLE QString editCollection(QString action, QString name, QString value);
     Q_INVOKABLE bool rebuild();
     Q_INVOKABLE QVariantMap history(const QString& id) const;

@@ -324,45 +324,50 @@ int main(int argc, char** argv) {
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
         if (preview) view.grabWindow().save("managed.png");
-        key(Qt::Key_Up); // Close
-        key(Qt::Key_Up); // Remove
-        key(Qt::Key_Up); // Favourite
-        key(Qt::Key_Up); // Collections
-        key(Qt::Key_Return);
+        key(Qt::Key_Escape);
+        key(Qt::Key_C);
         key(Qt::Key_Return); // New collection
         QKeyEvent typeName(QEvent::KeyPress,Qt::Key_R,Qt::NoModifier,"RPG");
         QCoreApplication::sendEvent(&view,&typeName);
         key(Qt::Key_Return);
+        ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().isEmpty();
+        key(Qt::Key_Up);
+        key(Qt::Key_Return); // Add or remove games
+        key(Qt::Key_Return);
+        ok &= catalog.games().size() == 1;
+        if (preview) view.grabWindow().save("membership.png");
+        key(Qt::Key_Return);
+        ok &= catalog.games().isEmpty();
+        key(Qt::Key_Return);
+        key(Qt::Key_Escape);
+        if (preview) {
+            view.grabWindow().save("folder.png");
+            view.resize(view.minimumSize());
+            QCoreApplication::processEvents();
+            view.grabWindow().save("folder-small.png");
+            view.resize(1100,710);
+            QCoreApplication::processEvents();
+        }
+        key(Qt::Key_Escape);
         if (preview) view.grabWindow().save("collections.png");
-        key(Qt::Key_Escape);
-        key(Qt::Key_Escape);
-        key(Qt::Key_C);
-        key(Qt::Key_Return);
-        key(Qt::Key_Return);
+        key(Qt::Key_Return); // Open directly
         ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().size() == 1;
-        key(Qt::Key_C);
+        key(Qt::Key_Up);
+        key(Qt::Key_Right);
         key(Qt::Key_Return);
-        key(Qt::Key_Down);
-        key(Qt::Key_Return); // Rename
         QKeyEvent renameGroup(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier,"Adventure");
         QCoreApplication::sendEvent(&view,&renameGroup);
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("collection").toString() == "Adventure";
-        key(Qt::Key_Return);
-        key(Qt::Key_Down);
-        key(Qt::Key_Down);
-        key(Qt::Key_Return); // Delete
-        if (preview) view.grabWindow().save("collection-delete.png");
-        key(Qt::Key_Return); // Cancel by default
-        ok &= catalog.collections("").size() == 1;
-        key(Qt::Key_Return);
-        key(Qt::Key_Down);
-        key(Qt::Key_Down);
-        key(Qt::Key_Return);
-        key(Qt::Key_Down);
-        key(Qt::Key_Return);
-        ok &= catalog.collections("").isEmpty() && catalog.games().size() == 4;
-        key(Qt::Key_Escape);
+        for (bool confirm : {false,true}) {
+            key(Qt::Key_Up);
+            key(Qt::Key_Left);
+            key(Qt::Key_Return);
+            if (confirm) key(Qt::Key_Down);
+            key(Qt::Key_Return);
+            ok &= catalog.collections().size() == (confirm ? 0 : 1);
+        }
+        ok &= catalog.games().size() == 4;
         key(Qt::Key_Return);
         key(Qt::Key_Down); // Play history follows Play.
         key(Qt::Key_Return);

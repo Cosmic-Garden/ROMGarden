@@ -51,6 +51,7 @@ Rectangle {
         if (details || importing || platformOpen || bin.visible || collectionsPanel.visible || grid.moving) return
         const local = grid.mapFromItem(root, point.x, point.y)
         if (!grid.contains(local)) return
+        folderAction = -1
         const pos = grid.contentItem.mapFromItem(root, point.x, point.y)
         const card = grid.itemAt(pos.x, pos.y)
         if (card && card.containsTile(pos)) grid.currentIndex = card.index
@@ -92,11 +93,10 @@ Rectangle {
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
         importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
         managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
-                   ["Rename","rename"],["Artwork","art"],["Collections","collections"],["Toggle favourite","star"],["Remove from library","askRemove"]]
+                   ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
                    :
-                  [["Play","play"],["Play history","history"],["Import a managed copy","import"],["Show ROM","show"],["Collections","collections"],["Toggle favourite","star"],["Remove from library","askRemove"]]
+                  [["Play","play"],["Play history","history"],["Import a managed copy","import"],["Show ROM","show"],["Toggle favourite","star"],["Remove from library","askRemove"]]
     function perform(action, url) {
-        if (action === "collections") { collectionsPanel.open(game.id); return }
         if (action === "history") {
             history = catalog.history(game.id)
             recent.currentIndex = 0
@@ -137,7 +137,7 @@ Rectangle {
         catalog.filter(search.text, platform ? systems[platform] : "", section, collection)
         grid.currentIndex = grid.count ? 0 : -1
     }
-    function choose(i) { section = i; update() }
+    function choose(i) { folderAction = -1; section = i; update() }
     function star() {
         if (!game) return
         let i = grid.currentIndex
@@ -217,20 +217,24 @@ Rectangle {
         }
         switch (event.key) {
         case Qt.Key_Escape:
+            if (section === 2) { choose(0); collectionsPanel.open(); break }
             if (details) details = false
             else { search.clear(); platform = 0; choose(0) }
             break
-        case Qt.Key_Return: case Qt.Key_Enter: if (game) details = !details; break
+        case Qt.Key_Return: case Qt.Key_Enter:
+            if (section === 2 && (folderAction >= 0 || !grid.count)) folderCommand(Math.max(0,folderAction))
+            else if (game) details = !details
+            break
         case Qt.Key_F: star(); break
         case Qt.Key_I: importing = true; break
         case Qt.Key_S: if (game && game.available) actions.run("screenshots",game.id,""); break
         case Qt.Key_B: bin.open(); break
         case Qt.Key_V: list = !list; break
         case Qt.Key_F5: rebuild(); break
-        case Qt.Key_C: collectionsPanel.open(""); break
+        case Qt.Key_C: collectionsPanel.open(); break
         case Qt.Key_Q: case Qt.Key_E: {
             const tab = (section + (event.key === Qt.Key_E ? 1 : 2)) % 3
-            if (tab === 2) collectionsPanel.open("")
+            if (tab === 2) collectionsPanel.open()
             else choose(tab)
             break
         }
@@ -239,10 +243,22 @@ Rectangle {
         case Qt.Key_PageUp: selectPlatform((platform+systems.length-1)%systems.length); break
         case Qt.Key_PageDown: selectPlatform((platform+1)%systems.length); break
         case Qt.Key_Slash: search.forceActiveFocus(); break
-        case Qt.Key_Down: grid.moveCurrentIndexDown(); break
-        case Qt.Key_Up: grid.moveCurrentIndexUp(); break
-        case Qt.Key_Right: grid.moveCurrentIndexRight(); break
-        case Qt.Key_Left: grid.moveCurrentIndexLeft(); break
+        case Qt.Key_Down:
+            if (folderAction >= 0) folderAction = -1
+            else grid.moveCurrentIndexDown()
+            break
+        case Qt.Key_Up:
+            if (section === 2 && grid.currentIndex < Math.round(grid.width/grid.cellWidth)) folderAction = 0
+            else grid.moveCurrentIndexUp()
+            break
+        case Qt.Key_Right:
+            if (folderAction >= 0) folderAction = (folderAction+1)%3
+            else grid.moveCurrentIndexRight()
+            break
+        case Qt.Key_Left:
+            if (folderAction >= 0) folderAction = (folderAction+2)%3
+            else grid.moveCurrentIndexLeft()
+            break
         default: return
         }
         event.accepted = true
@@ -527,26 +543,45 @@ Rectangle {
     Rectangle { y: 86; width: parent.width; height: 1; color: "#273244" }
     Row {
         x: 32; y: 112; spacing: 8
-        Repeater {
-            model: ["All games", "Favourites", "Collections"]
-            Button {
-                required property int index
-                required property string modelData
-                caption: index === 2 && root.section === 2 ? "" : modelData
-                width: index === 2 ? 144 : implicitWidth
-                implicitWidth: tabText.implicitWidth + 30
-                Label {
-                    id: tabText
-                    anchors.centerIn: parent; width: parent.width-24
-                    visible: index === 2 && root.section === 2
-                    horizontalAlignment: Text.AlignHCenter
-                    color: root.mint; font.weight: Font.DemiBold
-                    text: visible ? root.collection : modelData
+        Button { caption: "All games"; selected: root.section === 0; onClicked: root.choose(0) }
+        Button { caption: "Favourites"; selected: root.section === 1; onClicked: root.choose(1) }
+        Rectangle { width: 1; height: 24; y: 6; color: "#34465c" }
+        Button {
+            caption: "      Collections"; tip: "Open collections"; shortcut: "C"
+            selected: root.section === 2
+            onClicked: collectionsPanel.open()
+            Rectangle {
+                x: 14; y: 13; width: 17; height: 12; radius: 2
+                color: root.mint
+                Rectangle { y: -3; width: 8; height: 5; radius: 1; color: root.mint }
+            }
+        }
+    }
+    property int folderAction: -1
+    function folderCommand(i) {
+        collectionsPanel.manage(["games","rename","delete"][i])
+    }
+    Rectangle {
+        visible: root.section === 2
+        x: 32; y: root.height < 580 ? 154 : 164; width: root.width-64; height: root.height < 580 ? 48 : 60
+        color: "#192431"; radius: 9
+        Label {
+            x: 18; anchors.verticalCenter: parent.verticalCenter; width: folderButtons.x-32
+            text: root.collection; font.pixelSize: 20; font.weight: Font.DemiBold
+        }
+        Row {
+            id: folderButtons
+            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+            Repeater {
+                model: ["Add or remove games","Rename","Delete collection"]
+                Button {
+                    required property int index
+                    required property string modelData
+                    caption: modelData; removal: index === 2
+                    selected: root.folderAction === index
+                    onHovered: root.folderAction = index
+                    onClicked: root.folderCommand(index)
                 }
-                tip: index === 2 ? (root.section === 2 ? root.collection : "Browse collections") : ""
-                shortcut: index === 2 ? "C" : ""
-                selected: root.section === index
-                onClicked: index === 2 ? collectionsPanel.open("") : root.choose(index)
             }
         }
     }
@@ -622,7 +657,7 @@ Rectangle {
     GridView {
         id: grid
         objectName: "libraryGrid"
-        x: 24; y: 168; width: parent.width-48; height: parent.height-242
+        x: 24; y: root.section === 2 ? (root.height < 580 ? 206 : 238) : 168; width: parent.width-48; height: parent.height-y-74
         clip: true; boundsBehavior: Flickable.StopAtBounds
         cellWidth: root.list ? width : Math.floor(width / Math.max(1,Math.floor(width/205)))
         cellHeight: root.list ? 76 : 246
@@ -640,7 +675,7 @@ Rectangle {
                 anchors.fill: parent; anchors.margins: 8; radius: 12
                 color: "#1b2533"
                 border.width: 2
-                border.color: card.GridView.isCurrentItem ? root.mint : "transparent"
+                border.color: card.GridView.isCurrentItem && root.folderAction < 0 ? root.mint : "transparent"
                 Rectangle {
                     id: art
                     x: 6; y: 6; width: root.list ? 52 : parent.width-12; height: root.list ? 48 : 154
@@ -743,7 +778,7 @@ Rectangle {
         Label {
             anchors.centerIn: parent; visible: !grid.count
             text: search.text || root.platform ? "No matching games" : root.section === 1 ? "Star a game to add it here" :
-                root.section === 2 ? "Open a game in All games and choose Collections to add it here" :
+                root.section === 2 ? "Use Add or remove games to fill this collection" :
                 "Choose Import or drop a ROM, patch or folder here."
             color: root.quiet
         }
@@ -761,14 +796,17 @@ Rectangle {
             Prompt { keys: "Enter"; pad: "Cross"; action: "Apply" }
             Prompt { keys: "Esc"; pad: "Circle"; action: "Cancel" }
         }
+        Prompt { visible: !root.platformOpen && root.section === 2
+            keys: root.folderAction < 0 ? "↑" : "← →"; pad: root.folderAction < 0 ? "vertical" : "horizontal"
+            action: "Folder controls" }
         Prompt { visible: !root.platformOpen; keys: "Q E"; pad: "L1 / R1"; action: "Tabs" }
         Row {
-            visible: !root.controller && !root.platformOpen; spacing: 26
+            visible: root.section !== 2 && !root.controller && !root.platformOpen; spacing: 26
             Prompt { keys: "P"; action: "Platform" }
             Prompt { keys: "F"; action: "Favourite" }
         }
         Row {
-            visible: root.controller && !root.platformOpen
+            visible: root.section !== 2 && root.controller && !root.platformOpen
             spacing: 8
             Keycap { visible: !root.sony; keyName: root.buttonName("Create") }
             Item {
@@ -799,7 +837,8 @@ Rectangle {
             }
             Label { text: "Favourite"; height: 24; verticalAlignment: Text.AlignVCenter; color: root.quiet }
         }
-        Prompt { visible: !root.platformOpen; keys: "Enter"; pad: "Cross"; action: "Details" }
+        Prompt { visible: !root.platformOpen; keys: "Enter"; pad: "Cross"
+            action: root.folderAction >= 0 ? "Select" : root.section === 2 && !grid.count ? "Edit games" : "Details" }
         Prompt {
             visible: root.controller && !root.platformOpen
             keys: ""; pad: root.hasTouchpad ? "Touchpad" : root.centrePair; action: "(Hold) Exit"
@@ -854,88 +893,94 @@ Rectangle {
         id: collectionsPanel
         objectName: "collectionsPanel"
         anchors.fill: parent; z: 8; visible: false; color: "#bb080c14"
-        property string target: ""
-        property string current: ""
         property string stage: ""
         property string error: ""
         property var rows: []
         readonly property bool editing: stage === "create" || stage === "rename"
-        function open(id) {
-            current = ""
-            target = id
+        function open() {
             visible = true
-            root.forceActiveFocus()
-            showList(id ? "" : root.collection)
-        }
-        function showList(select) {
-            stage = ""
             error = ""
-            const items = catalog.collections(target)
-            rows = items.map(item => [item.name, "pick", target ? (item.member ? "Added" : "Add") : String(item.size)])
-            rows = rows.concat([["New collection","create"],["Back","back"]])
-            optionsList.currentIndex = Math.max(0,items.findIndex(item => item.name === select))
+            stage = ""
+            root.forceActiveFocus()
+            const groups = catalog.collections()
+            rows = groups.map(item => [item.name, "pick", item.size + (item.size === 1 ? " game" : " games")])
+                .concat([["New collection","create"],["Back","back"]])
+            optionsList.currentIndex = Math.max(0,groups.findIndex(item => item.name === root.collection))
             optionsList.positionViewAtIndex(optionsList.currentIndex,ListView.Contain)
+        }
+        function manage(mode) {
+            visible = true
+            stage = mode
+            error = ""
+            root.forceActiveFocus()
+            if (mode === "games") {
+                rows = catalog.collectionGames(root.collection).map(item =>
+                    [item.title + "   /   " + item.platform,"game",item.member ? "Remove" : "Add",item.id])
+                    .concat([["Done","back"]])
+            } else if (editing) {
+                rows = [["Save","save"],["Cancel","back"]]
+                field.text = mode === "rename" ? root.collection : ""
+                field.forceActiveFocus()
+                field.selectAll()
+            } else {
+                rows = [["Cancel","back"],["Delete collection","delete"]]
+            }
+            optionsList.currentIndex = 0
+            optionsList.positionViewAtBeginning()
         }
         function closePanel() {
             visible = false
             root.forceActiveFocus()
-            if (target && root.section === 2) {
-                root.update()
-                root.selectId(target)
-            }
+            root.folderAction = -1
         }
         function back() {
-            if (!stage) closePanel()
-            else { root.forceActiveFocus(); showList(current) }
+            if (stage === "create") open()
+            else closePanel()
+        }
+        function enterFolder(name) {
+            closePanel()
+            root.collection = name
+            search.clear()
+            root.platform = 0
+            root.choose(2)
         }
         function act(i) {
-            if (!rows[i]) return
+            const row = rows[i]
+            if (!row) return
             error = ""
-            const op = rows[i][1]
-            if (op === "back") { back(); return }
-            if (op === "pick") {
-                current = rows[i][0]
-                if (target) {
-                    error = catalog.editCollection("toggle",current,target)
-                    if (!error) showList(current)
-                    return
-                }
-                stage = "manage"
-                rows = [["View games","view"],["Rename","rename"],["Delete collection","confirm"],["Back","back"]]
-            } else if (op === "view") {
-                root.collection = current
-                closePanel()
-                root.choose(2)
-                return
-            } else if (op === "create" || op === "rename") {
-                stage = op
-                rows = [["Save","save"],["Cancel","back"]]
-                field.text = op === "rename" ? current : ""
-                field.forceActiveFocus()
-                field.selectAll()
-            } else if (op === "save") {
-                const name = field.text.trim()
-                error = catalog.editCollection(stage,stage === "create" ? target : current,name)
-                if (error) { field.forceActiveFocus(); return }
-                if (stage === "rename" && root.collection === current) root.collection = name
-                if (root.section === 2 && !target) root.update()
-                root.forceActiveFocus()
-                showList(name)
-                return
-            } else if (op === "confirm") {
-                stage = "delete"
-                rows = [["Cancel","back"],["Delete collection","delete"]]
-            } else if (op === "delete") {
-                error = catalog.editCollection("delete",current,"")
+            switch (row[1]) {
+            case "back": back(); break
+            case "pick": enterFolder(row[0]); break
+            case "create": manage("create"); break
+            case "game": {
+                const selected = root.game ? root.game.id : ""
+                error = catalog.editCollection("toggle",root.collection,row[3])
                 if (error) return
-                if (root.collection === current) {
-                    root.collection = ""
-                    if (root.section === 2) root.choose(0)
-                }
-                showList("")
-                return
+                const updated = rows.slice()
+                updated[i] = [row[0],"game",row[2] === "Add" ? "Remove" : "Add",row[3]]
+                rows = updated
+                optionsList.currentIndex = i
+                optionsList.positionViewAtIndex(i,ListView.Contain)
+                root.update()
+                root.selectId(selected)
+                break
             }
-            optionsList.currentIndex = 0
+            case "save": {
+                const name = field.text.trim()
+                error = catalog.editCollection(stage,stage === "create" ? "" : root.collection,name)
+                if (error) { field.forceActiveFocus(); return }
+                if (stage === "create") enterFolder(name)
+                else { root.collection = name; root.update(); closePanel() }
+                break
+            }
+            case "delete":
+                error = catalog.editCollection("delete",root.collection,"")
+                if (error) return
+                root.collection = ""
+                closePanel()
+                root.choose(0)
+                break
+            }
         }
         function navigate(key) {
             if (key === Qt.Key_Escape) back()
@@ -951,11 +996,12 @@ Rectangle {
             MouseArea { anchors.fill: parent }
             Label { x: 28; y: 22; color: root.mint
                 text: collectionsPanel.stage === "delete" ? "DELETE COLLECTION?" :
+                    collectionsPanel.stage === "games" ? "ADD OR REMOVE GAMES" :
                     collectionsPanel.editing ? (collectionsPanel.stage === "create" ? "NEW COLLECTION" : "RENAME COLLECTION") : "COLLECTIONS" }
             Label {
                 x: 28; y: 50; width: 444; font.pixelSize: 20; font.weight: Font.DemiBold
-                text: collectionsPanel.stage ? (collectionsPanel.stage === "create" ? "Collection name" : collectionsPanel.current) :
-                    collectionsPanel.target && root.game ? root.game.title : "Your collections"
+                text: collectionsPanel.stage ? (collectionsPanel.stage === "create" ? "Collection name" : root.collection) :
+                    (optionsList.count > 2 ? "View collection" : "Create your first collection")
             }
             Rectangle {
                 x: 28; y: 90; width: 444; height: 40; radius: 7; color: "#101822"; border.color: root.mint
@@ -981,16 +1027,16 @@ Rectangle {
                     required property int index
                     required property var modelData
                     width: 444; selected: optionsList.currentIndex === index
-                    removal: ["confirm","delete"].includes(modelData[1])
-                    caption: modelData[1] === "pick" ? "" : modelData[0]
+                    removal: modelData[1] === "delete" || modelData[2] === "Remove"
+                    caption: ["pick","game"].includes(modelData[1]) ? "" : modelData[0]
                     onHovered: optionsList.currentIndex = index
                     onClicked: collectionsPanel.act(index)
                     Label {
-                        visible: modelData[1] === "pick"; text: modelData[0]
+                        visible: ["pick","game"].includes(modelData[1]); text: modelData[0]
                         x: 14; width: 336; anchors.verticalCenter: parent.verticalCenter
                     }
                     Label {
-                        text: modelData[2] || ""; color: text === "Added" ? root.mint : root.quiet
+                        text: modelData[2] || ""; color: text === "Add" ? root.mint : text === "Remove" ? "#ffadb1" : root.quiet
                         anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -999,7 +1045,7 @@ Rectangle {
                 x: 28; y: parent.height-41; width: 444; color: collectionsPanel.error ? "#ffadb1" : root.quiet
                 text: collectionsPanel.error || (collectionsPanel.stage === "delete" ? "All games and saves will be kept." :
                     collectionsPanel.editing ? "Type a name with the keyboard." :
-                    collectionsPanel.target ? "Select a collection to add or remove this game." : "Collections group games without moving files.")
+                    collectionsPanel.stage === "games" ? "Changes apply immediately. Games stay in the library." : "Select a collection to open it or create a new one.")
             }
         }
     }

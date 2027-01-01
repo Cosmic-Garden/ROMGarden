@@ -218,9 +218,11 @@ From v1.2.3, total playtime across profiles appears at the top right of each cov
 
 ### Collections
 
-Open a game card and choose **Collections**. Choose **New collection**, type a name on the keyboard and select **Save** to add the game immediately. Select an existing collection to add or remove the game. **Added** shows which collections include it.
+Click the folder button **Collections**, press **C** on the keyboard or use the controller shoulder buttons. Select a collection to open it directly. **New collection** opens an empty folder after you enter a name on the keyboard and save it.
 
-Open the **Collections** tab with the mouse, **C** on the keyboard or the controller shoulder buttons. Choose a collection and select **View games**, **Rename** or **Delete collection**. When viewing a collection, its name replaces the tab label. Search, platform and sort still apply. Deleting a collection leaves the games, favourites and saves intact.
+Inside a collection, **Add or remove games** lists the whole library. Select a game to toggle its membership immediately. Choose **Done** to return. A game can belong to multiple collections. **Rename** and **Delete collection** apply to this folder only. Deleting a collection leaves games, favourites and saves intact.
+
+Press Up from the first row to reach the folder controls, then Left or Right to choose an action. Down returns to the games. Esc or the controller cancel button returns to the collection picker.
 
 Keep `Config/collections.json` when moving your library. Managed games keep their membership through title changes. Loose ROMs use their filename, so changing the filename breaks the association.
 

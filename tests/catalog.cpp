@@ -80,7 +80,9 @@ int main(int argc, char** argv) {
         CHECK(history["total"].toInt() == 143000 && history["count"].toInt() == 4);
         CHECK(history["longest"].toInt() == 8000 && history["rows"].toList().size() == 2);
         CHECK(history["rows"].toList().first().toMap()["profile"].toString() == "Profile 3");
-        CHECK(library.editCollection("create",id," RPG ").isEmpty());
+        CHECK(library.editCollection("create",""," RPG ").isEmpty());
+        CHECK(library.collectionGames("RPG").size() == 3);
+        CHECK(library.editCollection("toggle","RPG",id).isEmpty());
         CHECK(!library.editCollection("create","","rpg").isEmpty());
         CHECK(!library.editCollection("create","","  ").isEmpty());
         CHECK(library.editCollection("toggle","RPG","game:1").isEmpty());
@@ -103,7 +105,7 @@ int main(int argc, char** argv) {
     restored.filter("", "", 2,"Adventure");
     CHECK(restored.games().size() == 1);
     CHECK(restored.editCollection("delete","Adventure","").isEmpty());
-    CHECK(restored.collections("").isEmpty());
+    CHECK(restored.collections().isEmpty());
     CHECK(write("Config/collections.json","bad"));
     CHECK(!restored.editCollection("create","","Game").isEmpty());
     restored.filter("", "", 1);

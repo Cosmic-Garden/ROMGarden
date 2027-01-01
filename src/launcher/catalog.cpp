@@ -295,13 +295,26 @@ void Catalog::setSortOrder(int value) {
     refresh();
 }
 
-QVariantList Catalog::collections(const QString& game) const {
+QVariantList Catalog::collectionGames(const QString& name) const {
+    QVariantList rows;
+    const auto ids = groups.value(name).toArray();
+    QSqlQuery query(db);
+    if (query.exec("SELECT id,title,platform FROM games ORDER BY search,id"))
+        while (query.next()) {
+            const auto id = query.value(0).toString();
+            rows.append(QVariantMap{{"id",id},{"title",query.value(1)},{"platform",query.value(2)},
+                                    {"member",ids.contains(id)}});
+        }
+    return rows;
+}
+
+QVariantList Catalog::collections() const {
     QVariantList rows;
     for (auto it = groups.begin(); it != groups.end(); ++it) {
         const auto ids = it.value().toArray();
         int count = 0;
         for (const auto& id : ids) if (paths.contains(id.toString())) ++count;
-        rows.append(QVariantMap{{"name",it.key()},{"size",count},{"member",ids.contains(game)}});
+        rows.append(QVariantMap{{"name",it.key()},{"size",count}});
     }
     return rows;
 }
@@ -324,10 +337,6 @@ QString Catalog::editCollection(QString action, QString name, QString value) {
             if ((action == "create" || key != name) && folded(key) == folded(value))
                 return "That collection name is already in use.";
         auto ids = action == "create" ? QJsonArray{} : next.take(name).toArray();
-        if (action == "create" && !name.isEmpty()) {
-            if (!paths.contains(name)) return "Game unavailable.";
-            ids.append(name);
-        }
         next.insert(value,ids);
     } else if (action == "toggle") {
         if (!paths.contains(value)) return "Game unavailable.";
