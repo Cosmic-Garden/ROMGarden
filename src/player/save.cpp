@@ -347,6 +347,21 @@ std::vector<char> Save::unpack(const fs::path& path, bool state) const {
     return data;
 }
 
+#ifdef ROMGARDEN_AZAHAR_PROBE
+int Save::lastSlot() const {
+    try {
+        const auto path=folder/"last-slot.json";
+        if (!fs::exists(path)) return 1;
+        auto slot=Json::parse(readBytes(path,256)).at("slot").get<int>();
+        return slot>=0 && slot<=9 ? slot : 1;
+    } catch (const std::exception&) { return 1; }
+}
+void Save::rememberSlot(int slot) const {
+    if (slot<0 || slot>9) throw std::runtime_error("Invalid slot");
+    atomicWrite(folder/"last-slot.json",Json{{"slot",slot}}.dump());
+}
+#endif
+
 fs::path Save::statePath(int slot) const {
     if (slot < 0 || slot > 9) throw std::runtime_error("Invalid slot");
     return folder / "States" / (slot ? "slot-" + std::to_string(slot) + ".state" : "quick.state");

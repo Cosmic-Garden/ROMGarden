@@ -18,7 +18,7 @@ struct PreviewMenu {
     enum Request { None, Exit, Store, Load, Switch, Reset } request = None;
     Core* core{};
     Save* save{};
-    int slot{}, targetProfile{1}, restart{}, column{}, capture{}, returnRow{};
+    int slot{1}, targetProfile{1}, restart{}, column{}, capture{}, returnRow{};
     bool renaming{};
     std::string name, stamp;
     StatePreview thumbnail, lastFrame;
@@ -32,7 +32,23 @@ struct PreviewMenu {
     bool preview{};
     DsDisplay original{};
     SDL_Rect originalWindow{};
+    float mouseX{}, mouseY{};
+    bool pinned{};
+    void pinPointer() {
+        SDL_GetGlobalMouseState(&mouseX,&mouseY);
+        pinned=true;
+    }
+    bool movedPointer(float x,float y) {
+        if (pinned && x==mouseX && y==mouseY) return false;
+        pinned=false;
+        return true;
+    }
     void beginPreview() {
+        if (lastFrame.pixels.size()!=400*480) {
+            error="Resume until a game frame is available";
+            return;
+        }
+        pinPointer();
         original=settings.screens;
         SDL_GetWindowPosition(window,&originalWindow.x,&originalWindow.y);
         SDL_GetWindowSize(window,&originalWindow.w,&originalWindow.h);
@@ -42,6 +58,7 @@ struct PreviewMenu {
     }
     void endPreview(bool apply) {
         if (!preview) return;
+        pinPointer();
         preview=false;
         if (apply) dirty |= !(settings.screens==original);
         else {
@@ -53,8 +70,7 @@ struct PreviewMenu {
         }
         viewport();
     }
-    SDL_Texture* gameFrame{};
-    bool flipped{};
+    SDL_Texture* pausedFrame{};
     void fitWindow() {
         if (fullscreen || (SDL_GetWindowFlags(window)&(SDL_WINDOW_MAXIMIZED|SDL_WINDOW_FULLSCREEN))) return;
         SDL_Rect area{};
@@ -73,14 +89,21 @@ struct PreviewMenu {
     }
     void changeLayout(int delta) {
         if (!preview) return;
+        pinPointer();
         if (delta) settings.screens.layout=(settings.screens.layout+delta+4)%4;
         else settings.screens.swap=!settings.screens.swap;
         fitWindow();
         viewport();
     }
-    bool drawPreview() {
+    bool drawPreview(bool present=true) {
         auto pair=screens();
-        if (!pair.present(renderer,gameFrame,flipped)) return false;
+        if (!pausedFrame) pausedFrame=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB565,
+                                                       SDL_TEXTUREACCESS_STREAMING,400,480);
+        // A resize can invalidate the streaming texture used for gameplay.
+        // Recreate both screens from the upright CPU snapshot while paused.
+        if (!pausedFrame || lastFrame.pixels.size()!=400*480 ||
+            !SDL_UpdateTexture(pausedFrame,nullptr,lastFrame.pixels.data(),400*sizeof(uint16_t)) ||
+            !pair.present(renderer,pausedFrame,false)) return false;
         if (!ui::paint(panel,2.f,[&](ui::Canvas& c) {
             c.color(ui::palette.accent);
             c.text(8,8,"<");
@@ -100,7 +123,7 @@ struct PreviewMenu {
             c.text(26,8,layouts[settings.screens.layout]);
         })) return false;
         SDL_FRect src{0,0,600,96}, dst{(pair.width-300.f)/2,pair.height-50.f,300,48};
-        return SDL_RenderTexture(renderer,panel,&src,&dst) && SDL_RenderPresent(renderer);
+        return SDL_RenderTexture(renderer,panel,&src,&dst) && (!present || SDL_RenderPresent(renderer));
     }
     void viewport() {
         auto pair = screens();
@@ -129,6 +152,7 @@ struct PreviewMenu {
         confirming = false;
         request = None;
         if (p==Saves && save) {
+            slot=save->lastSlot();
             targetProfile = save->profile;
             refreshSlot();
         }
@@ -142,6 +166,10 @@ struct PreviewMenu {
         error.clear();
     }
     std::string slotName() const { return slot ? "Slot "+std::to_string(slot) : "Quick"; }
+    void rememberSlot() {
+        try { save->rememberSlot(slot); }
+        catch (const std::exception&) { error+=" (slot preference not saved)"; }
+    }
     void answer(bool yes) {
         const auto op = request;
         confirming = false;
@@ -170,15 +198,17 @@ struct PreviewMenu {
                 auto bytes = core->snapshot();
                 save->writeState(slot,bytes,lastFrame.pixels,lastFrame.width,lastFrame.height);
                 error = slotName()+" saved";
+                rememberSlot();
             } else if (op==Load) {
                 auto bytes = save->readState(slot);
                 if (!core->loadState(bytes)) throw std::runtime_error("Core rejected state");
                 resetAudio();
                 error = slotName()+" loaded";
+                rememberSlot();
+                notice=error;
                 lastFrame = thumbnail;
                 resume();
                 if (!active) {
-                    notice=slotName()+" loaded";
                     noticeUntil=SDL_GetTicks()+1800;
                 }
             }
@@ -608,6 +638,7 @@ struct PreviewMenu {
     SDL_Texture* hintPanel{};
     int hintKind{-1};
     void trackInput(const SDL_Event& e, SDL_Gamepad* pad) {
+        if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN) pinned=false;
         if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN || e.type==SDL_EVENT_MOUSE_WHEEL ||
             (e.type==SDL_EVENT_MOUSE_MOTION && (e.motion.xrel || e.motion.yrel)))
             gamepad=false;

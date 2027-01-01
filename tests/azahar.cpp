@@ -36,6 +36,7 @@ struct Probe final : Host {
         if (pad) SDL_CloseGamepad(pad);
         if (stream) SDL_DestroyAudioStream(stream);
         SDL_DestroyTexture(menu.hintPanel);
+        SDL_DestroyTexture(menu.pausedFrame);
         SDL_DestroyTexture(menu.panel);
         gl.close();
         SDL_DestroyTexture(texture);
@@ -80,6 +81,11 @@ struct Probe final : Host {
                 menu.centre = {};
             }
             if (SDL_GetKeyboardFocus() == window) {
+                if (event.type==SDL_EVENT_MOUSE_MOTION && menu.pinned) {
+                    float x,y;
+                    SDL_GetGlobalMouseState(&x,&y);
+                    if (!menu.movedPointer(x,y)) continue;
+                }
                 menu.trackInput(event,pad);
                 if (event.type==SDL_EVENT_TEXT_INPUT) menu.inputText(event.text.text);
                 if (event.type==SDL_EVENT_MOUSE_WHEEL && menu.active && !menu.capture && !menu.renaming && !menu.confirming)
@@ -316,6 +322,31 @@ struct Probe final : Host {
         menu.updateHold(false,2100);
         check(menu.confirming && menu.request==PreviewMenu::Exit);
         menu.answer(false);
+        menu.lastFrame={400,480,std::vector<uint16_t>(400*480,0xf800)};
+        std::fill_n(menu.lastFrame.pixels.begin()+400*240,400*240,0x07e0);
+        auto verifyPreview=[&] {
+            check(menu.drawPreview(false));
+            auto img=SDL_RenderReadPixels(renderer,nullptr);
+            check(img!=nullptr);
+            auto sample=[&](SDL_FRect rect,bool upper) {
+                if (!rect.w) return;
+                float x,y;
+                check(SDL_RenderCoordinatesToWindow(renderer,rect.x+rect.w/2,rect.y+rect.h/3,&x,&y));
+                Uint8 r,g,b,a;
+                check(SDL_ReadSurfacePixel(img,int(x),int(y),&r,&g,&b,&a));
+                check(upper ? r>200 && g<20 : g>200 && r<20);
+            };
+            sample(menu.screens().upper,true);
+            sample(menu.screens().lower,false);
+            SDL_DestroySurface(img);
+            check(SDL_RenderPresent(renderer));
+        };
+        menu.row=6;
+        menu.button(controls::confirm(bindings.family));
+        verifyPreview();
+        menu.button(controls::cancel(bindings.family));
+        check(menu.row==6 && !menu.movedPointer(menu.mouseX,menu.mouseY));
+        check(menu.movedPointer(menu.mouseX+2,menu.mouseY));
         menu.row=5;
         menu.action(SDL_SCANCODE_RIGHT);
         check(!menu.preview && bindings.screens.layout==0);
@@ -326,9 +357,11 @@ struct Probe final : Host {
         menu.action(SDL_SCANCODE_RETURN);
         for (int i=1;i<=4;++i) {
             menu.action(SDL_SCANCODE_RIGHT);
-            check(menu.preview && bindings.screens.layout==i%4 && menu.draw());
+            check(menu.preview && bindings.screens.layout==i%4);
+            verifyPreview();
             menu.action(SDL_SCANCODE_DOWN);
-            check(bindings.screens.swap && menu.draw());
+            check(bindings.screens.swap);
+            verifyPreview();
             menu.action(SDL_SCANCODE_UP);
         }
         menu.action(SDL_SCANCODE_RIGHT);
@@ -365,9 +398,17 @@ struct Probe final : Host {
         menu.action(SDL_SCANCODE_RETURN);
         check(menu.page==PreviewMenu::Saves);
         menu.action(SDL_SCANCODE_RETURN);
-        check(menu.slot==0);
-        menu.action(SDL_SCANCODE_RIGHT);
-        check(menu.slot==1 && menu.save->profile==(step==1 ? 2 : 1));
+        check(menu.slot==(step==2 ? 2 : 1) && menu.save->profile==(step==1 ? 2 : 1));
+        if (step==0) {
+            menu.action(SDL_SCANCODE_LEFT);
+            check(menu.slot==0);
+            menu.action(SDL_SCANCODE_LEFT);
+            check(menu.slot==9);
+            menu.action(SDL_SCANCODE_RIGHT);
+            menu.action(SDL_SCANCODE_RIGHT);
+            menu.action(SDL_SCANCODE_RIGHT);
+            check(menu.slot==2);
+        }
         if (step==0) {
             bindings.screens={1,0,true};
             menu.config=root/"settings.json";
@@ -389,7 +430,7 @@ struct Probe final : Host {
             menu.action(SDL_SCANCODE_RETURN);
             menu.action(SDL_SCANCODE_RIGHT);
             menu.action(SDL_SCANCODE_RETURN);
-            check(!menu.active && menu.notice=="Slot 1 loaded");
+            check(!menu.active && menu.notice=="Slot 2 loaded" && menu.save->lastSlot()==2);
             return;
         }
         menu.row=3;
@@ -431,8 +472,7 @@ struct Probe final : Host {
             failed = true;
             return;
         }
-        menu.flipped=hardwareFrame;
-        if (menu.save) {
+        {
             inverted = hardwareFrame;
             latest.resize(400*480);
             for (unsigned y=0;y<480;++y)
@@ -545,7 +585,6 @@ static int preview(int argc, wchar_t** argv) {
         progress.emplace(data,profile,core.version());
         host.menu.save=&*progress;
     }
-    host.menu.gameFrame=host.texture;
     host.menu.core=&core;
     auto timing = core.load3ds(fixture);
     std::cout << timing.fps << " fps, " << timing.sampleRate << " Hz" << std::endl;
