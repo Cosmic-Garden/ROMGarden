@@ -1,9 +1,11 @@
-# Nintendo 3DS local preview
+# Nintendo 3DS setup and controls
 
-The v1.3.0 development branch has a separate Windows x64 preview for testing
+The v1.3.0 Windows x64 candidate includes a modified offline build of
 [Azahar 2127.1.1](https://github.com/azahar-emu/azahar/releases/tag/2127.1.1).
 Regular ROMGarden downloads still support GB, GBC, GBA and DS only.
-The preview is for local evaluation. Keep it separate from existing games and progress.
+Follow [the setup guide](3DS_SETUP.txt) before playing cartridge games. Keep your previous build and saves until you have tested the new version.
+
+## Developer build
 
 Configure ROMGarden using the [Windows build guide](BUILDING.md).
 Use x64 Developer PowerShell with CMake, Git, Ninja, tar and dumpbin on PATH.
@@ -40,7 +42,7 @@ Open **ROMGarden.exe** in the new preview folder. Choose **+ > Import ROM**,
 or drop a local .3dsx homebrew file or decrypted .cci or .3ds cartridge image.
 The import checks the header, copies the game and verifies its checksum. Allow
 space for the full copy. Compatibility is checked when the game starts.
-Select **3DS** in the platform filter and choose **Play (3DS preview)**.
+Select **3DS** in the platform filter and choose **Play**.
 The library stops accepting input while the game starts and transfers focus
 to the 3DS window. With **Hide library when playing** enabled and the Windows
 tray available, it hides after the first frame. If startup fails, the library

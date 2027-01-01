@@ -1,8 +1,6 @@
-# 3DS preview release checks
+# 3DS release checks
 
-**Current decision for v1.3.0** — local evaluation only. Keep the 3DS
-preview out of releases and CI downloads. The findings below distinguish
-the custom Windows x64 core from the original stock binary.
+The v1.3.0 candidate stages the offline core and corresponding source after verifying the base ZIP. Replacement data stays local. The stock binary audit below is historical.
 
 ## ROMGarden 2127.1.1-rg-offline1
 
@@ -14,8 +12,7 @@ the custom Windows x64 core from the original stock binary.
 - Inspected the link inputs and DLL dependencies. No Winsock, DNS, WinHTTP,
   WinINet, ENet or LibreSSL dependency or previous interface probe address.
   The stock DLL failed the new import allowlist. This is a check on this
-  build, not a universal network sandbox. Dedicated guest DNS and HTTP
-  test programs have not been run.
+  build, not a universal network sandbox. The packaged 3DSX test requests socket, HTTP and socket services in sequence. All three returned unavailable without waiting. DNS and interface lookup are unreachable through those services.
 - The packaged launcher passed import, two launches, history and restore.
   Under a zero-capability AppContainer the Player passed two homebrew runs
   and a local profile/state round trip. The Qt launcher smoke fixture still
@@ -23,17 +20,16 @@ the custom Windows x64 core from the original stock binary.
 - A silent game startup passed the frame-only test without replacement
   data. With the local font, country and word lists, a 3,600-frame run
   produced 1,959,200 stereo samples using simulated output. The speed check
-  now fails on zero samples. Earlier human playtesting used a different DLL.
+  now fails on zero samples. Human playtesting passed on the preceding offline build.
 - The preview includes the patched source (9,303 files compared against
   build inputs), 3DS host source, preparation and rebuild scripts, GPL
   notices and [component inventory](../cmake/azahar/NOTICE.md). No bundled
   Microsoft runtime, built-in key header or embedded replacement archives.
-  Standard packages reject the optional binaries and .romfs files.
+  Base ZIP checks reject the optional binaries. Both stages reject .romfs files.
 - **Local3DS is private test data.** The optional preparation step extracts
   three replacement files from upstream open_source_archives after package
   validation. These are excluded from the corresponding source and DLL.
-  Do not distribute this local folder. Resolve asset provenance and terms or
-  require separate local provisioning before release. Verify a clean rebuild
+  The [setup instructions](3DS_SETUP.txt) require separate local provisioning. Verify a clean rebuild
   from the final packaged sources and review the final distribution separately.
 
 ## Historical stock binary audit at 9cea0bc

@@ -406,7 +406,7 @@ Rom inspect(const QString& path, const QString& patchPath) {
     QFileInfo info(path);
     auto type = info.suffix().toUpper();
     if (is3ds(path)) {
-        check(has3dsPreview(), "Open the separate 3DS preview library to import this game.");
+        check(has3dsPreview(), "Install the complete ROMGarden package to import a 3DS game.");
         check(patchPath.isEmpty(), "3DS patching is not supported.");
         plain(path);
         QFile input(path);

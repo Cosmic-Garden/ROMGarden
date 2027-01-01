@@ -27,6 +27,11 @@ try {
     & "$PSScriptRoot\smoke.ps1" $root -BeforePlayer $BeforePlayer
     & "$root\ROMGarden.exe" --smoke | Out-Host
     if ($LASTEXITCODE) { throw "Packaged launcher failed ($LASTEXITCODE)" }
+    if (Test-Path "$root/ROMGarden.3DS.exe") {
+        & "$PSScriptRoot/offline3ds.ps1" $root
+        & "$root/ROMGarden.exe" --smoke --library-3ds | Out-Host
+        if ($LASTEXITCODE) { throw "Packaged 3DS launcher failed ($LASTEXITCODE)" }
+    }
 } finally {
     foreach ($name in $vars) { [Environment]::SetEnvironmentVariable($name,$saved[$name]) }
 }

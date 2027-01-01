@@ -115,7 +115,7 @@ Rectangle {
     property bool managed: !!game && game.source === "Managed"
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
         importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
-        managed && game.platform === "3DS" ? [["Play (3DS preview)","play"],["Play history","history"],["Show active ROM","show"],
+        managed && game.platform === "3DS" ? [["Play","play"],["Play history","history"],["Show active ROM","show"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]] :
         managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]

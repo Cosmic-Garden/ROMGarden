@@ -14,7 +14,7 @@ Open settings with **F1** on the keyboard, the **DualSense touchpad**, or [both 
 
 - [User guide](docs/USER_GUIDE.md) for controls, collections, patches, profiles, saves and play history
 - [Setup and upgrades](docs/USER_GUIDE.md#setup-and-upgrades) for missing DLLs and moving an existing library
-- [3DS development preview](docs/3DS_PREVIEW.md) for local testing only
+- [3DS setup](docs/3DS_SETUP.txt) and [controls](docs/3DS_PREVIEW.md) for the v1.3.0 candidate
 - [Build from source](docs/BUILDING.md) and [project architecture](ARCHITECTURE.md)
 
 [Launcher license (noncommercial)](LICENSE.txt) | [Player license (GPLv3 only)](PLAYER-LICENSE.txt)

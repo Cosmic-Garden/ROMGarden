@@ -14,6 +14,12 @@ $qt = @{
     qtdeclarative = '1f03a2b8f5588b4face7da87926e9b2c1372b3a32157c52df07a75067a9db1af'
     qtsvg = '35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438'
 }
+if ($AzaharPreview) {
+    foreach ($path in "ROMGarden.3DS.exe","azahar_libretro.dll","CoreSource/azahar/source.tar.gz",
+        "PlayerSource/tests/azahar.cpp","PlayerSource/cmake/azahar/Build.ps1","Licenses/Azahar/NOTICE.md") {
+        if (!(Get-Item "$root/$path").Length) { throw "Missing 3DS package input $path" }
+    }
+}
 $allowed = @{}
 foreach ($module in $qt.Keys) {
     $source = Join-Path $root "QtSource/$module-everywhere-src-6.8.3.tar.xz"

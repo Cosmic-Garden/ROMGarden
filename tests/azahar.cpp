@@ -29,7 +29,7 @@ struct Probe final : Host {
     Settings bindings{true};
     PreviewMenu menu{bindings};
     bool focused{};
-    std::string title = "ROMGarden 3DS preview";
+    std::string title = "ROMGarden 3DS";
     bool failed{};
     PreviewGL gl;
     ~Probe() {
@@ -182,7 +182,7 @@ struct Probe final : Host {
     }
     void checkInput() {
         auto check = [](bool ok, std::source_location at = std::source_location::current()) {
-            if (!ok) throw std::runtime_error("3DS preview input check failed at line " + std::to_string(at.line()));
+            if (!ok) throw std::runtime_error("3DS input check failed at line " + std::to_string(at.line()));
         };
         for (int y : {240,360,479}) for (int x : {40,200,359}) {
             touch(float(x),float(y),true);
@@ -511,7 +511,7 @@ static int preview(int argc, wchar_t** argv) {
         OPENFILENAMEW dialog{sizeof(OPENFILENAMEW)};
         dialog.lpstrFile = selected;
         dialog.nMaxFile = DWORD(std::size(selected));
-        dialog.lpstrTitle = L"ROMGarden 3DS preview - choose a local game";
+        dialog.lpstrTitle = L"ROMGarden 3DS - choose a local game";
         dialog.lpstrFilter = L"3DS homebrew or decrypted cartridge image\0*.3dsx;*.cci;*.3ds\0";
         dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
         if (!GetOpenFileNameW(&dialog)) return CommDlgExtendedError() ? 2 : 0;
@@ -537,6 +537,12 @@ static int preview(int argc, wchar_t** argv) {
         auto ext = fixture.extension().wstring();
         if (_wcsicmp(ext.c_str(),L".3dsx") && _wcsicmp(ext.c_str(),L".cci") &&
             _wcsicmp(ext.c_str(),L".3ds")) throw std::runtime_error("Choose .3dsx, .cci or .3ds content.");
+    }
+    if (!test && _wcsicmp(fixture.extension().c_str(),L".3dsx")) {
+        for (auto file : {"shared_font.romfs","country_list.romfs","bad_word_list.romfs"}) {
+            if (!fs::is_regular_file(dir/"Local3DS"/file))
+                throw std::runtime_error("3DS resources missing. Follow 3DS_SETUP.txt in the ROMGarden folder, then reopen the game.");
+        }
     }
     const auto revision = fixture.parent_path();
     auto entry = revision.parent_path().parent_path();
@@ -573,7 +579,7 @@ static int preview(int argc, wchar_t** argv) {
             throw std::runtime_error("Game changed. Refresh your library.");
         data = storagePath(revision / "Data" / hash);
         profile = requested ? requested : Save::selected(data);
-        host.title = game.at("title").get<std::string>() + " - 3DS preview";
+        host.title = game.at("title").get<std::string>() + " - 3DS";
         if (profile!=1) host.title += " - Profile "+std::to_string(profile);
         // Keep the deep NAND hierarchy close to the managed entry root.
         // The entire entry moves together on removal and restore.
@@ -736,6 +742,6 @@ int wmain(int argc, wchar_t** argv) try {
     return preview(argc,argv);
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
-    if (argc == 1 || (argc == 2 && _wgetenv(L"ROMGARDEN_READY"))) MessageBoxA(nullptr,error.what(),"ROMGarden 3DS preview",MB_OK | MB_ICONERROR);
+    if (argc == 1 || (argc == 2 && _wgetenv(L"ROMGARDEN_READY"))) MessageBoxA(nullptr,error.what(),"ROMGarden 3DS",MB_OK | MB_ICONERROR);
     return 1;
 }

@@ -193,7 +193,7 @@ public:
         const QDir root(QCoreApplication::applicationDirPath());
         const bool threeDS = library::is3ds(file);
         if (threeDS && !library::has3dsPreview()) {
-            QMessageBox::warning(nullptr,"ROMGarden","Open this game in the separate 3DS preview build.");
+            QMessageBox::warning(nullptr,"ROMGarden","Install the complete ROMGarden package to play this 3DS game.");
             return;
         }
         auto key = "Local\\ROMGarden.Ready." + QUuid::createUuid().toString(QUuid::WithoutBraces);
