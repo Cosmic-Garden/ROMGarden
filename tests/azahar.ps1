@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Local developer preview only. Run after building the azahar_probe target.
-param([Parameter(Mandatory)][ValidatePattern('^\d{3}$')][string]$Number, [string]$ArchiveDirectory)
+param([Parameter(Mandatory)][ValidatePattern('^\d{3}$')][string]$Number, [Parameter(Mandatory)][string]$ArchiveDirectory,
+      [Parameter(Mandatory)][string]$CoreBuild, [string]$LocalDataArchive, [string]$Dumpbin = 'dumpbin.exe')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path $PSScriptRoot -Parent
@@ -11,19 +12,11 @@ if (Get-ChildItem -LiteralPath $builds -Filter "$Number -*" -ErrorAction Silentl
     throw 'Build number already used. Choose a new number.'
 }
 [IO.Directory]::CreateDirectory($cache) | Out-Null
-$archive = Join-Path $cache 'azahar-libretro-windows-x86_64-2127.1.1.zip'
-if (!(Test-Path -LiteralPath $archive)) {
-    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-libretro-windows-x86_64-2127.1.1.zip" -OutFile $archive
-}
-if ((Get-FileHash -LiteralPath $archive).Hash -ne '54837abdc6c884df35aa1c0d1e225b257e168b5c278e3fbf4dbc52e8a0bc4ecd') {
-    throw 'Unexpected Azahar download.'
-}
 $stage = Join-Path $cache ([guid]::NewGuid().ToString('N'))
-Expand-Archive -LiteralPath $archive -DestinationPath $stage
+New-Item -ItemType Directory -Path $stage | Out-Null
 $dll = Join-Path $stage 'azahar_libretro.dll'
-if ((Get-FileHash -LiteralPath $dll).Hash -ne '14cc293cc87ae70a0246338c36e6558c4a3709cd034e8bdbbbff19dc0c7dc9d3') {
-    throw 'Unexpected Azahar core.'
-}
+Copy-Item -LiteralPath "$CoreBuild/out/bin/Release/azahar_libretro.dll" -Destination $dll
+& "$root/cmake/azahar/Verify.ps1" $dll $Dumpbin
 $exe = Join-Path $stage 'ROMGarden.3DS.exe'
 Copy-Item -LiteralPath "$root/build/Release/azahar_probe.exe" -Destination $exe
 Copy-Item -LiteralPath "$root/build/Release/SDL3.dll" -Destination $stage
@@ -42,7 +35,7 @@ foreach ($run in 1,2) {
     elseif ($config[0].FullName -ne $first) { throw 'Azahar profile changed after restart.' }
 }
 $preview = Join-Path $stage 'library'
-if ($ArchiveDirectory) {
+& {
     & "$PSScriptRoot/unpack.ps1" $ArchiveDirectory $preview
     Copy-Item -LiteralPath $exe,$dll -Destination $preview
     $savedPlatform = $env:QT_QPA_PLATFORM
@@ -64,10 +57,9 @@ if ($ArchiveDirectory) {
         $env:QT_QPA_FONTDIR = $savedFonts
     }
     Write-Host '3DS library import, two launches, history, removal and restore passed.'
-} else {
-    New-Item -ItemType Directory -Path $preview | Out-Null
-    Copy-Item -LiteralPath $exe,$dll,"$stage/SDL3.dll" -Destination $preview
 }
+& "$root/cmake/azahar/Stage.ps1" $CoreBuild $preview $Dumpbin
+if ($LocalDataArchive) { & "$root/cmake/azahar/LocalData.ps1" $LocalDataArchive $preview }
 [IO.Directory]::CreateDirectory($builds) | Out-Null
 [IO.Directory]::Move($preview,$destination)
 Write-Host "Local preview ready in $destination"

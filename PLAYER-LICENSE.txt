@@ -17,9 +17,13 @@ Covered material
   and cmake/PlayerNotices.cmake
   tests/player.cpp, tests/shortcut.cpp, tests/storage.cpp,
   tests/ds_fixture.hpp and tests/smoke.ps1
+  ROMGarden.3DS.exe, tests/azahar*.cpp, tests/azahar*.hpp,
+  tests/azahar.ps1 and original contributions in cmake/azahar/
+  (upstream material retains its own terms)
 
 The copyright holders offer CMakeLists.txt, assets/version.rc.in,
-src/shared/controller.hpp, src/shared/game_lock.hpp and src/shared/save_size.hpp under either
+src/shared/controller.hpp, src/shared/themes.hpp, src/shared/game_lock.hpp
+and src/shared/save_size.hpp under either
 GPL-3.0-only or the ROMGarden Noncommercial License 1.0, at your choice.
 The Player uses the GPL grant.
 The separate launcher uses the noncommercial grant.

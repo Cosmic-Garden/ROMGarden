@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Package, [string]$QtSdk)
+param([Parameter(Mandatory)][string]$Package, [string]$QtSdk, [switch]$AzaharPreview)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $Package).Path
 foreach ($file in 'Licenses/inih.txt','Licenses/blip_buf-LGPL-2.1.txt','Licenses/mGBA-components.txt',
@@ -41,8 +41,9 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
     if ($file.Name -match '^(msvcp|vcruntime|concrt|vcomp|vccorlib|mfc|ucrtbase|api-ms-win-crt).*\.dll$') {
         throw "Microsoft runtime in portable package: $rel"
     }
+    if ($AzaharPreview -and $rel -in 'ROMGarden.3DS.exe','azahar_libretro.dll') { continue }
     if ($rel -in 'ROMGarden.exe','ROMGarden.Player.exe','SDL3.dll','Cores/mgba_libretro.dll','Cores/melondsds_libretro.dll') { continue }
-    if ($file.Extension -in '.exe','.msi','.com','.sys','.gb','.gbc','.gba','.nds','.sav','.state','.backup') {
+    if ($file.Extension -in '.exe','.msi','.com','.sys','.gb','.gbc','.gba','.nds','.romfs','.3ds','.cci','.cia','.3dsx','.sav','.state','.backup') {
         throw "Unexpected packaged file: $rel"
     }
     if ($file.Extension -ne '.dll') { continue }

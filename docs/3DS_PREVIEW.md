@@ -5,21 +5,34 @@ The v1.3.0 development branch has a separate Windows x64 preview for testing
 Regular ROMGarden downloads still support GB, GBC, GBA and DS only.
 The preview is for local evaluation. Keep it separate from existing games and progress.
 
-After configuring the build using the [Windows build guide](BUILDING.md), choose an unused three-digit number.
+Configure ROMGarden using the [Windows build guide](BUILDING.md).
+Use x64 Developer PowerShell with CMake, Git, Ninja, tar and dumpbin on PATH.
+The following example uses a fresh short build path to avoid embedding a
+personal folder in compiler diagnostics. Choose an unused preview number.
+Download the [unified source](https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-unified-source-2127.1.1.tar.xz)
+to build/source.tar.xz. Preparation checks the SHA-256 before extraction.
+The build uses the vendored dependencies and needs no package installation.
 
 ```powershell
+$repo = $PWD.Path
+New-Item -ItemType Directory C:\rg-core -ErrorAction Stop | Out-Null
+Push-Location C:\rg-core
+try { & "$repo/cmake/azahar/Build.ps1" -Archive "$repo/build/source.tar.xz" }
+finally { Pop-Location }
 cmake --build build --config Release
 cmake --build build --config Release --target azahar_probe
 cpack --config build/CPackConfig.cmake -C Release -B build/portable-3ds
-powershell -NoProfile -File tests/azahar.ps1 -Number 023 -ArchiveDirectory build/portable-3ds
+powershell -NoProfile -File tests/azahar.ps1 -Number 033 -ArchiveDirectory build/portable-3ds -CoreBuild C:\rg-core -LocalDataArchive build/source.tar.xz
 ```
 
-The script verifies the pinned core download and runs a generated silent homebrew
+For private testing, -LocalDataArchive adds the replacement font, country and word lists from the pinned source to Local3DS. Omit this option for homebrew-only testing. Do not redistribute the local folder. Without it some games can hang silently at boot.
+
+The script checks the offline core imports and identity and runs a generated silent homebrew
 loop for 30 frames twice, exiting fully between runs. It checks virtual controls,
 focus loss, touch coordinates and reuse of the Azahar configuration path.
-With an archive directory it also verifies the portable ZIP and tests the library
+It also verifies the portable ZIP and tests the library
 with a temporary game, including two launches, play history and Recycle Bin restore.
-This does not verify in-game saves. Replace 023 with an unused number when rebuilding.
+This does not verify in-game saves. Replace 033 with an unused number when rebuilding.
 
 ### Import through the preview library
 
@@ -86,6 +99,8 @@ executable forces software rendering until the file is removed.
 Profile 1 keeps the existing Azahar folder. Profiles 2 through 9 have their own copies of the emulated storage under P2 through P9. Back up the entire game entry with the game closed. Profile duplication and deletion are unavailable here.
 
 DualSense input, fast-forward audio, layout previews and in-game Continue
-passed local playtesting. The 3DS player ran with network access denied.
-The normal build still permits network calls. See the [offline and
+passed local playtesting with the earlier stock core. Use in-game saves before
+switching builds. The offline core has a distinct state version and omits
+replacement system archives. Some games may require additional local data.
+See the [offline and
 redistribution review](3DS_AUDIT.md) before considering distribution.

@@ -1,15 +1,49 @@
 # 3DS preview release checks
 
-**Decision for v1.3.0 at 9cea0bc — local evaluation only.** Keep the current
-preview out of GitHub Releases and downloadable CI artifacts. This review
-covers the Windows x64 Libretro build, not the separate Azahar desktop app.
+**Current decision for v1.3.0** — local evaluation only. Keep the 3DS
+preview out of releases and CI downloads. The findings below distinguish
+the custom Windows x64 core from the original stock binary.
 
-## Evidence
+## ROMGarden 2127.1.1-rg-offline1
+
+- Built the [pinned upstream source](3DS_PREVIEW.md) with MSVC x64, Ninja
+  and CMake 4.1.2. The [patch](../cmake/azahar/offline.patch) removes guest
+  socket and HTTP implementations and service registration, reports AC
+  disconnected, excludes remote controller, room and remote storage
+  transports, and returns failure for downloads. No system firewall changes.
+- Inspected the link inputs and DLL dependencies. No Winsock, DNS, WinHTTP,
+  WinINet, ENet or LibreSSL dependency or previous interface probe address.
+  The stock DLL failed the new import allowlist. This is a check on this
+  build, not a universal network sandbox. Dedicated guest DNS and HTTP
+  test programs have not been run.
+- The packaged launcher passed import, two launches, history and restore.
+  Under a zero-capability AppContainer the Player passed two homebrew runs
+  and a local profile/state round trip. The Qt launcher smoke fixture still
+  failed with exit 3 in that container before importing. See history below.
+- A silent game startup passed the frame-only test without replacement
+  data. With the local font, country and word lists, a 3,600-frame run
+  produced 1,959,200 stereo samples using simulated output. The speed check
+  now fails on zero samples. Earlier human playtesting used a different DLL.
+- The preview includes the patched source (9,303 files compared against
+  build inputs), 3DS host source, preparation and rebuild scripts, GPL
+  notices and [component inventory](../cmake/azahar/NOTICE.md). No bundled
+  Microsoft runtime, built-in key header or embedded replacement archives.
+  Standard packages reject the optional binaries and .romfs files.
+- **Local3DS is private test data.** The optional preparation step extracts
+  three replacement files from upstream open_source_archives after package
+  validation. These are excluded from the corresponding source and DLL.
+  Do not distribute this local folder. Resolve asset provenance and terms or
+  require separate local provisioning before release. Verify a clean rebuild
+  from the final packaged sources and review the final distribution separately.
+
+## Historical stock binary audit at 9cea0bc
+
+### Evidence
 
 Compared the installed preview with the official
 [Azahar 2127.1.1 release](https://github.com/azahar-emu/azahar/releases/tag/2127.1.1).
 The Windows archive and unified source match the SHA-256 digests on the
-release. The extracted DLL matches the pin in [the local preview script](../tests/azahar.ps1).
+release. The extracted DLL matched the original stock pin.
 The unified archive identifies commit [5f885223](https://github.com/azahar-emu/azahar/tree/5f885223e336d9059835cc37255a3999f7dcb042).
 
 | Input | SHA-256 |
@@ -18,7 +52,7 @@ The unified archive identifies commit [5f885223](https://github.com/azahar-emu/a
 | azahar_libretro.dll | 14cc293cc87ae70a0246338c36e6558c4a3709cd034e8bdbbbff19dc0c7dc9d3 |
 | azahar-unified-source-2127.1.1.tar.xz | ec69549178fe097c26f9a9146f57585ae0134e57f9f3d7ccb2309168d2d6659e |
 
-## Offline operation
+### Offline operation
 
 A disposable [Windows AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation)
 ran a copy of the packaged player and DLL. Before resuming each suspended
@@ -49,7 +83,7 @@ and direct launches with network denied. Verify that guest network requests
 fail locally, including DNS and interface lookup. Retest save persistence,
 graphics, audio and controller access under the shipping configuration.
 
-## Redistribution
+### Redistribution
 
 - The upstream [license](https://github.com/azahar-emu/azahar/blob/2127.1.1/LICENSE.txt)
   and Libretro source headers permit GPLv3. ROMGarden's 3DS source files
