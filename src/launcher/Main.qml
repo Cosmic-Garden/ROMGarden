@@ -3,10 +3,10 @@ import QtQuick
 Rectangle {
     id: root
     width: 1120; height: 720
-    color: "#10151f"
+    color: "#022223"
     focus: true
-    readonly property color mint: "#85e0b2"
-    readonly property color quiet: "#a5b4c9"
+    readonly property color mint: "#91f5c4"
+    readonly property color quiet: "#afd0c5"
     function playTime(minutes) {
         return minutes >= 60 ? Math.floor(minutes/60) + "h " + minutes%60 + "m" : minutes + "m"
     }
@@ -264,7 +264,7 @@ Rectangle {
         event.accepted = true
     }
     component Label: Text {
-        color: "#f1f5f9"
+        color: "#f5fff4"
         font.family: "Segoe UI"
         font.pixelSize: 15
         textFormat: Text.PlainText
@@ -393,7 +393,7 @@ Rectangle {
         Rectangle {
             id: hint
             anchors.right: parent.right; y: parent.height+7
-            visible: false; color: "#34465c"; radius: 6
+            visible: false; color: "#36635c"; radius: 6
             width: helpText.implicitWidth+22; height: 36; z: 5
             Row {
                 id: helpText; anchors.centerIn: parent; spacing: 10
@@ -406,12 +406,12 @@ Rectangle {
         signal clicked()
         signal hovered()
         width: captionText.implicitWidth + 30; height: 36; radius: 8
-        color: selected ? (removal ? "#552833" : "#224139") : !root.controller && area.containsMouse ? "#2a384b" : "#1b2533"
+        color: selected ? (removal ? "#552833" : "#185342") : !root.controller && area.containsMouse ? "#24514a" : "#103432"
         Label {
             id: captionText
             anchors.centerIn: parent
             text: btn.caption; font.weight: Font.DemiBold
-            color: btn.selected ? (btn.removal ? "#ffadb1" : root.mint) : "#dce6f2"
+            color: btn.selected ? (btn.removal ? "#ffadb1" : root.mint) : "#e3f4ed"
         }
         MouseArea {
             id: area
@@ -443,7 +443,7 @@ Rectangle {
                     width: viewButton.rows ? (index%2 ? 10 : 4) : 7
                     height: viewButton.rows ? 4 : 7
                     radius: 1
-                    color: viewButton.selected ? root.mint : "#dce6f2"
+                    color: viewButton.selected ? root.mint : "#e3f4ed"
                 }
             }
         }
@@ -469,20 +469,83 @@ Rectangle {
             }
         }
     }
-    Row {
-        x: 30; y: 24; spacing: 10
-        Sprout {}
-        Label { text: "ROMGarden"; font.pixelSize: 24; font.weight: Font.DemiBold }
+    readonly property int banner: Math.round(Math.min(width*0.16, 220, Math.max(86,height*0.30-76)))
+    readonly property int barY: banner+17
+    readonly property int actionY: Math.floor((banner-36)/2)
+    Image {
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 66
+        width: parent.width; height: Math.min(root.height*0.62,480)
+        source: "qrc:/garden.png"; sourceClipRect: Qt.rect(770,510,766,512)
+        opacity: 0.38
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0; color: root.color }
+                GradientStop { position: 1; color: "#00002222" }
+            }
+        }
+    }
+    Rectangle {
+        width: root.width; height: root.banner; color: "#02282a"; clip: true
+        Image {
+            anchors.centerIn: parent; width: Math.min(parent.width*0.66, parent.height*5.1); height: Math.max(parent.height,width/4.3)
+            source: "qrc:/garden.png"; sourceClipRect: Qt.rect(0,0,1536,504)
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "#02282a" }
+                    GradientStop { position: 0.19; color: "#e602282a" }
+                    GradientStop { position: 0.36; color: "#0002282a" }
+                    GradientStop { position: 0.78; color: "#0002282a" }
+                    GradientStop { position: 1; color: "#02282a" }
+                }
+            }
+        }
+        Row {
+            x: 32; anchors.verticalCenter: parent.verticalCenter; spacing: 14
+            Sprout { width: logo.unit*12; height: width; tint: root.mint }
+            Canvas {
+                id: logo
+                readonly property int unit: root.width < 1000 ? 3 : root.width < 1350 ? 4 : 5
+                width: 57*unit; height: 7*unit
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.name: "ROMGarden"
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0,0,width,height)
+                    ctx.fillStyle = "#f6fff4"
+                    const letters = [[30,17,17,30,20,18,17],[14,17,17,17,17,17,14],
+                        [17,27,21,21,17,17,17],[15,16,16,23,17,17,15],[0,0,14,1,15,17,15],
+                        [0,0,22,25,16,16,16],[1,1,15,17,17,17,15],[0,0,14,17,31,16,15],[0,0,30,17,17,17,17]]
+                    letters.forEach((glyph,i) => glyph.forEach((bits,y) => {
+                        for (let x=0;x<5;x++) if (bits & (16 >> x))
+                            ctx.fillRect((6*i+x)*unit,y*unit,unit,unit)
+                    }))
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: importButton.x-6; y: root.actionY-6; width: 208; height: 48
+        color: "#e0062928"; radius: 11; border.color: "#49766a"
+    }
+    Rectangle {
+        y: root.height-66; width: root.width; height: 66; color: "#042425"
+        Rectangle { width: parent.width; height: 1; color: "#26534b" }
     }
     Button {
         id: importButton
+        Accessible.name: "Import"
         tip: "Import"; shortcut: "I"; z: 2
         PadHint { symbol: "L2" }
-        x: 238; y: 25; width: 90; selected: true; caption: "Import"
+        x: root.width-228; y: root.actionY; width: 40
+        Rectangle { anchors.centerIn: parent; width: 20; height: 2; color: root.mint }
+        Rectangle { anchors.centerIn: parent; width: 2; height: 20; color: root.mint }
         onClicked: root.importing = true
     }
     Button {
-        x: 340; y: 25; width: 40; z: 2
+        x: root.width-176; y: root.actionY; width: 40; z: 2
         PadHint { symbol: "R3" }
         enabled: !!root.game && root.game.available
         opacity: enabled ? 1 : 0.45
@@ -490,9 +553,9 @@ Rectangle {
         onClicked: actions.run("screenshots",root.game.id,"")
         Rectangle {
             anchors.centerIn: parent; anchors.verticalCenterOffset: 1; width: 22; height: 16; radius: 3
-            color: "transparent"; border.width: 2; border.color: "#dce6f2"
-            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: -2; width: 10; height: 4; radius: 1; color: "#dce6f2" }
-            Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: "transparent"; border.width: 2; border.color: "#dce6f2" }
+            color: "transparent"; border.width: 2; border.color: "#e3f4ed"
+            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: -2; width: 10; height: 4; radius: 1; color: "#e3f4ed" }
+            Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: "transparent"; border.width: 2; border.color: "#e3f4ed" }
         }
     }
     component GameSearch: Rectangle {
@@ -500,8 +563,8 @@ Rectangle {
         property alias text: input.text
         function clear() { input.clear() }
         function begin() { input.forceActiveFocus(); input.selectAll() }
-        height: 36; radius: 8; color: "#1b2533"
-        border.color: input.activeFocus ? root.mint : "#34465c"
+        height: 36; radius: 8; color: "#103432"
+        border.color: input.activeFocus ? root.mint : "#36635c"
         Label {
             x: 12; anchors.verticalCenter: parent.verticalCenter; color: root.quiet
             visible: !input.text && !input.activeFocus
@@ -540,14 +603,14 @@ Rectangle {
         id: search
         anchors.left: libraryTabs.right; anchors.leftMargin: 10
         anchors.right: tools.left; anchors.rightMargin: 10
-        y: 112
+        y: root.barY
         onTextChanged: root.update()
     }
     Button {
         id: binButton
         PadHint { symbol: "L3" }
         anchors.right: refreshButton.left; anchors.rightMargin: 12
-        y: 25; z: 2; width: 40
+        y: root.actionY; z: 2; width: 40
         tip: "Recycle Bin"; shortcut: "B"
         onClicked: bin.open()
         Item {
@@ -564,22 +627,46 @@ Rectangle {
     }
     Button {
         id: refreshButton
+        Accessible.name: "Refresh library"
         PadHint { symbol: "Options" }
-        x: parent.width-width-32; y: 25; z: 2
-        width: 130
-        caption: root.refreshText || "Refresh library"
+        x: parent.width-width-32; y: root.actionY; z: 2
+        width: 40
+        Canvas {
+            anchors.centerIn: parent; width: 24; height: 24
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.lineWidth = 2; ctx.strokeStyle = "#eafff2"
+                ctx.beginPath(); ctx.arc(12,12,8,0.15,5.55); ctx.stroke()
+                ctx.beginPath(); ctx.moveTo(12,7); ctx.lineTo(19,7); ctx.lineTo(19,0); ctx.stroke()
+            }
+        }
+        Label { visible: !!root.refreshText; text: root.refreshText; anchors.right: parent.right; y: 43; color: root.mint }
         selected: root.refreshText !== ""
         tip: "Rescan local games and artwork"; shortcut: "F5"
         onClicked: root.rebuild()
     }
-    Rectangle { y: 86; width: parent.width; height: 1; color: "#273244" }
+    Rectangle { y: root.banner; width: parent.width; height: 1; color: "#37635c" }
+    Rectangle { y: root.banner+69; width: parent.width; height: 1; color: "#244c46" }
+    component LibraryTab: Button {
+        color: "transparent"
+        Rectangle {
+            anchors.bottom: parent.bottom; anchors.bottomMargin: -4
+            width: parent.width; height: 3; radius: 1
+            color: root.mint; visible: parent.selected
+        }
+        HoverHandler { id: tabHover }
+        Rectangle {
+            anchors.fill: parent; radius: 6; color: "#18a9ffd7"
+            visible: tabHover.hovered && !root.controller && !parent.selected
+        }
+    }
     Row {
         id: libraryTabs
-        x: 32; y: 112; spacing: 8
-        Button { caption: "All games"; selected: root.section === 0; onClicked: root.choose(0) }
-        Button { caption: "Favourites"; selected: root.section === 1; onClicked: root.choose(1) }
-        Rectangle { width: 1; height: 24; y: 6; color: "#34465c" }
-        Button {
+        x: 32; y: root.barY; spacing: 8
+        LibraryTab { caption: "All games"; selected: root.section === 0; onClicked: root.choose(0) }
+        LibraryTab { caption: "Favourites"; selected: root.section === 1; onClicked: root.choose(1) }
+        Rectangle { width: 1; height: 24; y: 6; color: "#36635c" }
+        LibraryTab {
             caption: "      Collections"; tip: "Open collections"; shortcut: "C"
             selected: root.section === 2
             onClicked: collectionsPanel.open()
@@ -596,8 +683,8 @@ Rectangle {
     }
     Rectangle {
         visible: root.section === 2
-        x: 32; y: root.height < 580 ? 154 : 164; width: root.width-64; height: root.height < 580 ? 48 : 60
-        color: "#192431"; radius: 9
+        x: 32; y: root.banner+74; width: root.width-64; height: root.height < 580 ? 48 : 60
+        color: "#0c302d"; radius: 9
         Label {
             x: 18; anchors.verticalCenter: parent.verticalCenter; width: folderButtons.x-32
             text: root.collection; font.pixelSize: 20; font.weight: Font.DemiBold
@@ -621,7 +708,7 @@ Rectangle {
     Row {
         id: tools
         readonly property int dropdownWidth: root.width < 1010 ? 100 : 172
-        anchors.right: parent.right; anchors.rightMargin: 32; y: 112; spacing: 6; z: 1
+        anchors.right: parent.right; anchors.rightMargin: 32; y: root.barY; spacing: 6; z: 1
         Button {
             id: sortButton
             PadHint { symbol: "R2" }
@@ -648,13 +735,13 @@ Rectangle {
             onClicked: root.openPlatforms()
         }
         Rectangle {
-            width: 82; height: 36; radius: 8; color: "#40516a"
+            width: 82; height: 36; radius: 8; color: "#3d6860"
             Row {
                 x: 1; y: 1
                 ViewButton { rows: false }
                 ViewButton { rows: true }
             }
-            Rectangle { x: 40; y: 1; width: 1; height: 34; color: "#40516a" }
+            Rectangle { x: 40; y: 1; width: 1; height: 34; color: "#3d6860" }
             PadHint { symbol: "Triangle" }
         }
     }
@@ -663,7 +750,7 @@ Rectangle {
         MouseArea { anchors.fill: parent; onClicked: root.platformOpen = false }
         Rectangle {
             x: tools.x+(root.sorting ? sortButton.x : platformButton.x); y: tools.y+42; width: tools.dropdownWidth; height: options.height+12
-            radius: 10; color: "#1b2533"; border.color: "#40516a"
+            radius: 10; color: "#103432"; border.color: "#3d6860"
             Column {
                 id: options
                 x: 6; y: 6; width: parent.width-12
@@ -690,10 +777,10 @@ Rectangle {
     GridView {
         id: grid
         objectName: "libraryGrid"
-        x: 24; y: root.section === 2 ? (root.height < 580 ? 206 : 238) : 168; width: parent.width-48; height: parent.height-y-74
+        x: 24; y: root.banner + (root.section === 2 ? (root.height < 580 ? 124 : 142) : 78); width: parent.width-48; height: parent.height-y-74
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        cellWidth: root.list ? width : Math.floor(width / Math.max(1,Math.floor(width/205)))
-        cellHeight: root.list ? 76 : 246
+        cellWidth: root.list ? width : Math.floor(width / Math.max(1,Math.floor(width/238)))
+        cellHeight: root.list ? 76 : Math.min(Math.round(cellWidth*0.79)+84,Math.max(236,height))
         model: catalog.games
         delegate: Item {
             id: card
@@ -705,22 +792,24 @@ Rectangle {
             }
             Rectangle {
                 id: tile
-                anchors.fill: parent; anchors.margins: 8; radius: 12
-                color: "#1b2533"
-                border.width: 2
-                border.color: card.GridView.isCurrentItem && root.folderAction < 0 ? root.mint : "transparent"
+                anchors.fill: parent; anchors.margins: 8; radius: 10
+                readonly property bool highlighted: card.GridView.isCurrentItem && root.folderAction < 0
+                color: highlighted ? "#17483d" : "#103432"
+                border.width: highlighted ? 3 : 1
+                border.color: highlighted ? root.mint : "#35635d"
                 Rectangle {
                     id: art
-                    x: 6; y: 6; width: root.list ? 52 : parent.width-12; height: root.list ? 48 : 154
+                    x: root.list ? 6 : 4; y: root.list ? 6 : 4; width: root.list ? 52 : parent.width-8; height: root.list ? 48 : parent.height-74
                     radius: 8
-                    color: card.modelData.platform === "GBA" ? "#343156" : card.modelData.platform === "GBC" ? "#23433f" : "#344052"
+                    color: "#062a29"
+                    Image {
+                        anchors.fill: parent; visible: cover.status !== Image.Ready && !root.list
+                        source: "qrc:/garden.png"; sourceClipRect: Qt.rect(1,510,764,512)
+                    }
                     Sprout {
-                        anchors.centerIn: parent; width: root.list ? 33 : 77; height: width
-                        tint: card.modelData.platform === "GBA" ? "#c6baff" : card.modelData.platform === "GB" ? "#ccdbf0" : root.mint
+                        anchors.centerIn: parent; width: root.list ? 32 : Math.round(parent.height*0.42); height: width
                         visible: cover.status !== Image.Ready
                     }
-                    Label { x: 14; y: 8; text: "✦"; color: "#bac8e0"; visible: !root.list && cover.status !== Image.Ready }
-                    Label { x: parent.width-34; y: parent.height-40; text: "✧"; color: "#bac8e0"; visible: !root.list && cover.status !== Image.Ready }
                     Image {
                         id: cover
                         anchors.fill: parent; fillMode: Image.PreserveAspectFit
@@ -729,13 +818,33 @@ Rectangle {
                     }
                 }
                 Label {
-                    x: root.list ? 76 : 16; y: root.list ? 7 : 170; width: (root.list ? duration.x-12 : favourite.x)-x
-                    text: card.modelData.title; font.pixelSize: 17; font.weight: Font.DemiBold
+                    x: root.list ? 76 : 16; y: root.list ? 7 : art.height+10; width: (root.list ? duration.x-12 : favourite.x)-x
+                    text: card.modelData.title; font.pixelSize: root.list ? 17 : 19; font.weight: Font.DemiBold
+                }
+                Rectangle {
+                    id: platformBadge
+                    x: root.list ? 76 : 16; y: root.list ? 32 : art.height+38
+                    height: 21; width: platformName.implicitWidth+14
+                    radius: 5; border.color: "#64958a"; color: "#0b2828"
+                    Label {
+                        id: platformName; anchors.centerIn: parent
+                        text: card.modelData.platform; font.pixelSize: 12; font.weight: Font.DemiBold
+                    }
                 }
                 Label {
-                    x: root.list ? 76 : 16; y: root.list ? 32 : 198; color: root.quiet
-                    width: (root.list ? duration.x-12 : parent.width-20)-x; font.pixelSize: 13
-                    text: card.modelData.platform + "   ·   " + (!card.modelData.available ? "Missing ROM" : card.modelData.played || card.modelData.source)
+                    x: platformBadge.x+platformBadge.width+10; y: platformBadge.y+1; color: root.quiet
+                    width: (root.list ? duration.x-12 : favourite.x)-x; font.pixelSize: 13
+                    text: !card.modelData.available ? "Missing ROM" : card.modelData.played || card.modelData.source
+                }
+                Canvas {
+                    visible: tile.highlighted && !root.list
+                    onVisibleChanged: if (visible) requestPaint()
+                    x: 9; y: 9; width: 22; height: 22
+                    onPaint: {
+                        let ctx = getContext("2d")
+                        ctx.fillStyle = root.mint
+                        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(20,0); ctx.lineTo(0,20); ctx.fill()
+                    }
                 }
                 Rectangle {
                     id: duration
@@ -763,7 +872,7 @@ Rectangle {
                     objectName: "favouriteButton"
                     width: 36; height: 36
                     anchors.right: parent.right; anchors.rightMargin: 8
-                    y: root.list ? (parent.height-height)/2 : 164
+                    y: root.list ? (parent.height-height)/2 : art.height+18
                     Rectangle {
                         anchors.centerIn: parent
                         width: 26; height: 26; radius: 6
@@ -860,7 +969,7 @@ Rectangle {
                     visible: createHover.hovered && !bin.visible && !root.details && !root.importing
                     anchors.bottom: parent.top; anchors.bottomMargin: 6
                     anchors.horizontalCenter: parent.horizontalCenter
-                    color: "#34465c"; radius: 6; width: 174; height: 32
+                    color: "#36635c"; radius: 6; width: 174; height: 32
                     Row {
                         anchors.centerIn: parent; spacing: 8
                         Keycap { keyName: "F" }
@@ -883,7 +992,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom; anchors.bottomMargin: 18
         width: root.hasTouchpad ? 264 : 302; height: 64; radius: 12
-        color: "#10151f"; border.color: "#40516a"
+        color: "#022223"; border.color: "#3d6860"
         Canvas {
             id: exitRing
             x: 14; y: 10; width: 44; height: 44
@@ -896,7 +1005,7 @@ Rectangle {
                 ctx.lineCap = "round"
                 ctx.beginPath()
                 ctx.arc(22,22,18,0,2*Math.PI)
-                ctx.strokeStyle = "#34465c"
+                ctx.strokeStyle = "#36635c"
                 ctx.stroke()
                 ctx.beginPath()
                 ctx.arc(22,22,18,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
@@ -906,7 +1015,7 @@ Rectangle {
         }
         Row {
             x: 70; y: 8; spacing: 8
-            PadIcon { visible: root.hasTouchpad; shape: "Touchpad"; ink: "#f1f5f9" }
+            PadIcon { visible: root.hasTouchpad; shape: "Touchpad"; ink: "#f5fff4" }
             Label { text: (root.hasTouchpad ? "" : root.centrePair + " ") + "(Hold) Exit"; height: 22; verticalAlignment: Text.AlignVCenter; font.weight: Font.DemiBold }
         }
         Label { x: 70; y: 34; text: "Release to cancel"; color: root.quiet; font.pixelSize: 13 }
@@ -1035,7 +1144,7 @@ Rectangle {
         Rectangle {
             anchors.centerIn: parent; width: 500
             height: Math.min(root.height-44, 154 + (collectionsPanel.stage === "games" ? 52 + (collectionsPanel.libraryRows.length+1)*42 : optionsList.count*42 + (collectionsPanel.editing ? 52 : 0)))
-            radius: 14; color: "#1b2533"; border.color: "#34465c"
+            radius: 14; color: "#103432"; border.color: "#36635c"
             MouseArea { anchors.fill: parent }
             Label { x: 28; y: 22; color: root.mint
                 text: collectionsPanel.stage === "delete" ? "DELETE COLLECTION?" :
@@ -1047,7 +1156,7 @@ Rectangle {
                     (optionsList.count > 2 ? "View collection" : "Create your first collection")
             }
             Rectangle {
-                x: 28; y: 90; width: 444; height: 40; radius: 7; color: "#101822"; border.color: root.mint
+                x: 28; y: 90; width: 444; height: 40; radius: 7; color: "#072626"; border.color: root.mint
                 visible: collectionsPanel.editing
                 TextInput {
                     id: field
@@ -1150,7 +1259,7 @@ Rectangle {
         MouseArea { anchors.fill: parent; onClicked: bin.back() }
         Rectangle {
             anchors.centerIn: parent; width: 660; height: bin.pending ? 276 : Math.min(510,root.height-40)
-            color: "#1b2533"; radius: 14; border.color: "#34465c"
+            color: "#103432"; radius: 14; border.color: "#36635c"
             MouseArea { anchors.fill: parent }
             Label {
                 x: 26; y: 20; font.pixelSize: 22; font.weight: Font.DemiBold
@@ -1191,7 +1300,7 @@ Rectangle {
                     required property int index
                     required property var modelData
                     width: 612; height: 58; radius: 7
-                    color: ListView.isCurrentItem ? "#224139" : "#151e2b"
+                    color: ListView.isCurrentItem ? "#185342" : "#151e2b"
                     Label { x: 14; y: 7; width: 450; text: modelData.title; textFormat: Text.PlainText }
                     Label { x: 14; y: 30; color: root.quiet; font.pixelSize: 13
                         text: (modelData.managed ? "Managed folder" : "Loose ROM")+"   /   "+modelData.slot.slice(0,8) }
@@ -1228,7 +1337,7 @@ Rectangle {
             readonly property int step: Math.min(42, Math.floor((root.height-208)/root.commands.length))
             readonly property int rowHeight: Math.min(36, step-1)
             anchors.centerIn: parent; width: 520; height: (root.removing ? 156 : 194) + step*root.commands.length
-            radius: 14; color: "#1b2533"; border.color: "#34465c"
+            radius: 14; color: "#103432"; border.color: "#36635c"
             MouseArea { anchors.fill: parent }
             Label {
                 x: 28; y: 20; color: root.mint
@@ -1272,7 +1381,7 @@ Rectangle {
             objectName: "historyPanel"
             visible: !!root.history
             anchors.centerIn: parent; width: 600; height: Math.min(620,root.height-32)
-            radius: 14; color: "#1b2533"; border.color: "#34465c"
+            radius: 14; color: "#103432"; border.color: "#36635c"
             MouseArea { anchors.fill: parent }
             Label { x: 28; y: 20; color: root.mint; text: "PLAY HISTORY" }
             Label {
@@ -1286,7 +1395,7 @@ Rectangle {
                         ["Sessions",root.history.count],["Longest",root.duration(root.history.longest)]] : []
                     Rectangle {
                         required property var modelData
-                        width: 176; height: 72; radius: 8; color: "#101822"
+                        width: 176; height: 72; radius: 8; color: "#072626"
                         Label { x: 16; y: 10; color: root.quiet; text: modelData[0] }
                         Label { x: 16; y: 32; color: root.mint; font.pixelSize: 20; text: modelData[1] }
                     }
@@ -1304,7 +1413,7 @@ Rectangle {
                 delegate: Rectangle {
                     required property var modelData
                     width: 544; height: 36; radius: 6
-                    color: ListView.isCurrentItem ? "#22423b" : "#202e40"
+                    color: ListView.isCurrentItem ? "#22423b" : "#163c38"
                     Label { x: 12; anchors.verticalCenter: parent.verticalCenter; text: modelData.date }
                     Label { x: 216; width: 212; anchors.verticalCenter: parent.verticalCenter; text: modelData.profile }
                     Label {
@@ -1329,7 +1438,7 @@ Rectangle {
             visible: root.artwork
             anchors.centerIn: parent
             width: 560; height: 438; radius: 14
-            color: "#1b2533"; border.color: "#34465c"
+            color: "#103432"; border.color: "#36635c"
             property string gameId: ""
             property int tile: 0
             property int option: 0
@@ -1396,8 +1505,8 @@ Rectangle {
                         required property string modelData
                         readonly property url own: !root.game ? "" : index ? root.game.icon : root.game.cover
                         width: 246; height: 264; radius: 10
-                        color: "#10151f"; border.width: 2
-                        border.color: artPanel.tile === index ? root.mint : "#34465c"
+                        color: "#022223"; border.width: 2
+                        border.color: artPanel.tile === index ? root.mint : "#36635c"
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData
                         Item {
@@ -1438,7 +1547,7 @@ Rectangle {
                 MouseArea { anchors.fill: parent; onClicked: artPanel.back() }
                 Rectangle {
                     width: 396; height: 118 + artPanel.choices.length*44; radius: 12
-                    color: "#1b2533"; border.color: "#40516a"; anchors.centerIn: parent
+                    color: "#103432"; border.color: "#3d6860"; anchors.centerIn: parent
                     MouseArea { anchors.fill: parent }
                     Label {
                         x: 20; y: 18; font.pixelSize: 19; font.weight: Font.DemiBold
