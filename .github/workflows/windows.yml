@@ -35,7 +35,22 @@ jobs:
           cmake --build player-check --config Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ctest --test-dir player-check -C Release --output-on-failure
-      - name: Build offline Azahar from verified source and stage the final ZIP
+      - name: Download pinned Azahar source
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          curl.exe --fail --location --retry 2 --max-time 85 --output build/source.tar.xz 'https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-unified-source-2127.1.1.tar.xz'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Prepare verified Azahar source and corresponding source bundle
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $repo = $PWD.Path
+          $stage = New-Item -ItemType Directory -Path D:\rg-src
+          Set-Location $stage.FullName
+          & "$repo/cmake/azahar/Build.ps1" -Archive "$repo/build/source.tar.xz" -PrepareOnly
+      - name: Rebuild offline Azahar from the source bundle
+        timeout-minutes: 55
         shell: pwsh
         run: |
           $repo = $PWD.Path
@@ -44,12 +59,19 @@ jobs:
           Set-Location $repo
           cmake --build build --config Release --target azahar_probe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Invoke-WebRequest 'https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-unified-source-2127.1.1.tar.xz' -OutFile build/source.tar.xz
           $core = New-Item -ItemType Directory -Path D:\rg-core
-          Push-Location $core.FullName
-          try { & "$repo/cmake/azahar/Build.ps1" -Archive "$repo/build/source.tar.xz" }
-          finally { Pop-Location }
-          ./tests/package3ds.ps1 build/portable $core.FullName build/candidate
+          Set-Location $core.FullName
+          Copy-Item D:\rg-src\source.tar.gz .
+          & "$repo/cmake/azahar/Build.ps1" -SourceBundle ./source.tar.gz
+      - name: Stage and test final Windows ZIP
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $repo = $PWD.Path
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          Set-Location $repo
+          ./tests/package3ds.ps1 build/portable D:\rg-core build/candidate
           ./tests/unpack.ps1 build/candidate build/verified -With3DS
           ./cmake/azahar/Verify.ps1 build/verified/azahar_libretro.dll
           ./tests/portable.ps1 build/verified

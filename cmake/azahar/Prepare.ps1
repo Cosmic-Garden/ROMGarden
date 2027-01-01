@@ -13,14 +13,17 @@ $inputs = @(
     'externals/(boost|cmake-modules|cryptopp|dds-ktx|dynarmic|faad2|fmt|getopt|glad|inih|json|lodepng|microprofile|microtar|nihstro|soundtouch|teakra|xbyak|xxHash|zstd)/'
 ) -join '|'
 $list = Join-Path $dir.Parent.FullName 'inputs.txt'
-$files = @(tar.exe -tf $Archive) -match "^azahar-unified-source-2127\.1\.1/($inputs)" -notmatch '/zydis/subprojects$|/cli-tests/bin/(unzstd|zstdcat)$|/default_keys\.h$|\.(png|ico|pdf|jar|gz|dll|exe|lib|so|dylib|zip|bin|rom|3ds|cia|sav|pdb|mp3|wav|ogg)$|/\.git/'
+Write-Host 'Listing verified archive'
+$files = @(& "$env:SystemRoot/System32/tar.exe" -tf $Archive) -match "^azahar-unified-source-2127\.1\.1/($inputs)" -notmatch '/zydis/subprojects$|/cli-tests/bin/(unzstd|zstdcat)$|/default_keys\.h$|\.(png|ico|pdf|jar|gz|dll|exe|lib|so|dylib|zip|bin|rom|3ds|cia|sav|pdb|mp3|wav|ogg)$|/\.git/'
 if ($LASTEXITCODE -or !$files.Count) { throw 'Cannot enumerate source.' }
 [IO.File]::WriteAllLines($list, [string[]]$files, [Text.UTF8Encoding]::new($false))
-tar.exe -xf $Archive -C $dir.FullName --strip-components 1 -T $list
+Write-Host "Extracting $($files.Count) source files"
+& "$env:SystemRoot/System32/tar.exe" -xf $Archive -C $dir.FullName --strip-components 1 -T $list
 if ($LASTEXITCODE) { throw 'Source extraction failed.' }
 $old = $env:GIT_CEILING_DIRECTORIES
 try {
     $env:GIT_CEILING_DIRECTORIES = $dir.Parent.FullName
+    Write-Host 'Applying offline patch'
     git -C $dir.FullName apply --no-index --whitespace=nowarn "$PSScriptRoot/offline.patch"
     if ($LASTEXITCODE) { throw 'Azahar patch failed.' }
 } finally { $env:GIT_CEILING_DIRECTORIES = $old }
