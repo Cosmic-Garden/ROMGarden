@@ -236,7 +236,7 @@ index 64df4ea..0cf6315 100644
  } // namespace Service
  
 diff --git a/src/core/hle/service/service.cpp b/src/core/hle/service/service.cpp
-index 44258df..5c10832 100644
+index 44258df..2fabdb3 100644
 --- a/src/core/hle/service/service.cpp
 +++ b/src/core/hle/service/service.cpp
 @@ -33,7 +33,6 @@
@@ -247,8 +247,11 @@ index 44258df..5c10832 100644
  #include "core/hle/service/ir/ir.h"
  #include "core/hle/service/ldr_ro/ldr_ro.h"
  #include "core/hle/service/mcu/mcu.h"
-@@ -53,13 +52,12 @@
+@@ -51,15 +50,15 @@
+ #include "core/hle/service/pxi/pxi.h"
+ #include "core/hle/service/qtm/qtm.h"
  #include "core/hle/service/service.h"
++#include <stdexcept>
  #include "core/hle/service/sm/sm.h"
  #include "core/hle/service/sm/srv.h"
 -#include "core/hle/service/soc/soc_u.h"
@@ -262,7 +265,7 @@ index 44258df..5c10832 100644
      {{"FS", 0x00040130'00001102, FS::InstallInterfaces, false},
       {"PM", 0x00040130'00001202, PM::InstallInterfaces, false},
       {"LDR", 0x00040130'00003702, LDR::InstallInterfaces, false},
-@@ -95,8 +93,6 @@ const std::array<ServiceModuleInfo, 41> service_module_map{
+@@ -95,8 +94,6 @@ const std::array<ServiceModuleInfo, 41> service_module_map{
       {"PTM", 0x00040130'00002202, PTM::InstallInterfaces, false},
       {"QTM", 0x00040130'00004202, QTM::InstallInterfaces, false},
       {"CSND", 0x00040130'00002702, CSND::InstallInterfaces, false},
@@ -271,6 +274,20 @@ index 44258df..5c10832 100644
       {"SSL", 0x00040130'00002F02, SSL::InstallInterfaces, false},
       {"PS", 0x00040130'00003102, PS::InstallInterfaces, false},
       {"PLGLDR", 0x00040130'00006902, PLGLDR::InstallInterfaces, false},
+@@ -258,6 +255,13 @@ void Init(Core::System& core, u64 loading_titleid, std::vector<u64>& lle_modules
+         // add a extended sleep to the app main thread (if option enabled).
+         core.Kernel().SetAppMainThreadExtendedSleep(true);
+     }
++    // Check the guest service registry on every boot before running a title.
++    for (const char* name : {"soc:U", "http:C"}) {
++        std::shared_ptr<Kernel::ClientPort> port;
++        if (core.ServiceManager().GetServicePort(&port, name) != SM::ResultServiceNotRegistered || port) {
++            throw std::runtime_error("Unexpected network service in offline core");
++        }
++    }
+     LOG_DEBUG(Service, "initialized OK");
+ }
+ 
 diff --git a/src/core/hle/service/ac/ac.cpp b/src/core/hle/service/ac/ac.cpp
 index 6a12090..b3ff846 100644
 --- a/src/core/hle/service/ac/ac.cpp
@@ -721,3 +738,33 @@ index aab8a2e..57a1f1e 100644
      Append(&toWrite, sizeof(toWrite));
      return *this;
  }
+diff --git a/src/core/hle/service/sm/srv.cpp b/src/core/hle/service/sm/srv.cpp
+index b1f35c1..d3d2b21 100644
+--- a/src/core/hle/service/sm/srv.cpp
++++ b/src/core/hle/service/sm/srv.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <tuple>
+ #include <boost/serialization/shared_ptr.hpp>
+ #include <boost/serialization/string.hpp>
+@@ -156,7 +158,15 @@ void SRV::GetServiceHandle(Kernel::HLERequestContext& ctx) {
+     }
+     std::string name(name_buf.data(), name_len);
+ 
+-    // TODO(yuriks): Permission checks go here
++    // Never leave guests waiting for disabled network services.
++    if (name == "soc:U" || name == "http:C") {
++        IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
++        rb.Push(ResultServiceNotRegistered);
++        if (std::getenv("ROMGARDEN_TEST_SERVICES")) {
++            std::fprintf(stderr, "Offline service unavailable: %s\n", name.c_str());
++        }
++        return;
++    }
+ 
+     auto get_handle = std::make_shared<ThreadCallback>(system, name);
+ 
