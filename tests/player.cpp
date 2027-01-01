@@ -89,7 +89,9 @@ void exercise(const fs::path& file) {
     EXPECT(durationText(3720000) == "1h 2m");
     Player p;
     p.config = file;
+    std::ofstream(file.parent_path() / "theme.txt") << "orchard";
     p.open("ROMGarden test", {60, 48000}, true);
+    EXPECT(std::string_view(ui::palette.id) == "orchard");
     EXPECT(p.settings.startupHints);
     EXPECT(p.settings.toggleSpeed && p.settings.speedLabel() == "3x");
     for (int steps : {0,3,6,15,16}) {
@@ -105,7 +107,7 @@ void exercise(const fs::path& file) {
             check(SDL_ReadSurfacePixel(badge,x,y,&r,&g,&b,&a));
             bool inside = x>=3 && x<(steps%2 ? 29 : 23) && y>=3 && y<12;
             EXPECT((g != 0) == inside);
-            if (g == 224 && x>=14) ++ink;
+            if (g == ui::palette.accent.g && x>=14) ++ink;
         }
         EXPECT(ink > 0);
         SDL_DestroySurface(badge);
@@ -1176,6 +1178,16 @@ int main(int argc, char** argv) {
             preview.backups = {"2026-01-01 12-02-31-031"};
             check(preview.draw(renderer, nullptr));
             check(SDL_SaveBMP(surface, "saves.bmp"));
+            preview.confirmExit = true;
+            check(preview.draw(renderer,nullptr));
+            check(SDL_SaveBMP(surface,"exit-confirm.bmp"));
+            preview.confirmExit = false;
+            for (const auto& choice : themes::palettes) {
+                ui::palette = choice;
+                check(preview.draw(renderer,nullptr));
+                check(SDL_SaveBMP(surface,(std::string(choice.id)+".bmp").c_str()));
+            }
+            ui::palette = themes::palettes.front();
             preview.pending = SaveAction::ImportSave;
             preview.importPath = "Challenge run - Route 12.sav";
             check(preview.draw(renderer, nullptr));
