@@ -5,6 +5,7 @@
 #include <bcrypt.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
 
@@ -366,8 +367,32 @@ void Save::recordPlay(uint64_t milliseconds) {
         throw std::runtime_error("Invalid profile timer.");
     auto old = meta.value("playedMs",uint64_t{0});
     if (milliseconds > UINT64_MAX - old) throw std::runtime_error("Invalid playtime.");
+    if (!milliseconds) return;
+    auto count = meta.value("sessionCount",uint64_t{0});
+    auto longest = meta.value("longestMs",uint64_t{0});
+    if (!meta.contains("sessions")) meta["sessions"] = Json::array();
+    auto& recent = meta["sessions"];
+    if (!recent.is_array() || recent.size() > 10 || count > old || longest > old ||
+        (sessionMs && recent.empty()) || sessionMs > old)
+        throw std::runtime_error("Invalid session history.");
+
+    // A Save owns the profile lock until exit or a profile switch. Checkpoints
+    // replace its last entry, even after pausing or restarting the core.
+    if (!sessionMs) {
+        if (recent.size() == 10) recent.erase(recent.begin());
+        recent.push_back(Json::object());
+        meta["sessionCount"] = count + 1;
+    }
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto duration = sessionMs + milliseconds;
+    recent.back() = {{"at",std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
+                     {"ms",duration}};
+    meta["longestMs"] = std::max(longest,duration);
     meta["playedMs"] = old + milliseconds;
-    atomicWrite(path,meta.dump(2));
+    const auto encoded = meta.dump(2);
+    if (encoded.size() > 16384) throw std::runtime_error("Profile metadata too large.");
+    atomicWrite(path,encoded);
+    sessionMs = duration;
 }
 
 // Keep the raw state payload compatible. A stale or missing image cannot

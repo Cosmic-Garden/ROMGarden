@@ -160,6 +160,7 @@ struct Session {
                 target->restore(scratch);
                 target->remember();
                 save = std::move(target);
+                clock = {};
                 restart = true;
             } else if (action == SaveAction::Recover) {
                 save->recover(menu.backups.at(menu.backupIndex), capacity);

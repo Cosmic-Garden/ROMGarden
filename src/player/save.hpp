@@ -63,5 +63,6 @@ private:
     std::vector<char> unpack(const std::filesystem::path& path, bool state) const;
     std::filesystem::path file;
     void* lock;
+    uint64_t sessionMs{};
     std::vector<char> previous;
 };
