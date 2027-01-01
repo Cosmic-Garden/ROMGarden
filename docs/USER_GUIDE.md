@@ -34,6 +34,8 @@ ROMGarden detects the first connected SDL gamepad. To switch controllers, discon
 
 ## Browse the library
 
+In the v1.2.9 preview, the four buttons above the library open Import (+), Screenshots, the Recycle Bin and Refresh, from left to right. Hover over an icon for its shortcut. A mint underline identifies the current tab. Games without covers use the framed sprout.
+
 Open **ROMGarden.exe** in the extracted folder. Opening it again restores and focuses the existing library window for that folder. The browser finds loose GB, GBC, GBA and NDS files beside it. Use **Refresh library** after adding or moving files. This rescans the local files and rebuilds the search database. For a cover, place a matching PNG or JPEG beside the ROM, such as `Orchard.png` beside `Orchard.gba`. The sprout appears when artwork is missing or unreadable. Use the adjacent grid and list icons to change views. The browser reads files locally without moving ROMs or changing saves. Click a card for details or its star to toggle a favourite. Choose **Play** to start a separate Player with the last selected profile. With a game highlighted, press **Enter** twice on the keyboard or **Cross** twice on DualSense to open details and choose Play.
 
 **Sorting**

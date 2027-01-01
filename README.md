@@ -6,7 +6,7 @@ Play Game Boy, Game Boy Color, Game Boy Advance and Nintendo DS games offline on
 
 1. Under **Assets**, download the ZIP ending in **Windows-x64.zip**. Games are not included.
 2. Extract the entire ZIP and open **ROMGarden.exe**.
-3. Choose **Import** > **Import ROM**, select your game, then open its card and choose **Play**.
+3. Choose **Import** (+ in the preview) > **Import ROM**, select your game, then open its card and choose **Play**.
 
 Open settings with **F1** on the keyboard, the **DualSense touchpad**, or [both centre buttons](docs/USER_GUIDE.md#controllers-in-v122) on Xbox and Nintendo controllers.
 
