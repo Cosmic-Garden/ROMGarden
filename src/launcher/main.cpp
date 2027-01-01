@@ -153,9 +153,12 @@ int main(int argc, char** argv) {
             auto cover = source.filePath("cover.png");
             auto icon = source.filePath("icon.png");
             QImage image(128,160,QImage::Format_RGB32);
-            image.fill(QColor("#343156"));
+            image.fill(QColor("#062a29"));
             QPainter painter(&image);
-            painter.drawImage(16,32,app.windowIcon().pixmap(96).toImage());
+            // Exercise portrait cover fitting with the bundled greenhouse artwork.
+            const QImage garden(":/garden.png");
+            if (garden.isNull()) return 3;
+            painter.drawImage(image.rect(),garden,QRect(803,36,360,450));
             painter.end();
             if (!image.save(cover) || !app.windowIcon().pixmap(64).save(icon)) return 3;
             auto entry = library::importRom(QDir(temp->path()),rom,"Cloud Orchard",cover,false);
