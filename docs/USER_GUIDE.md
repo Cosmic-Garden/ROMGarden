@@ -8,7 +8,7 @@ Extract the ZIP to a writable folder and open **ROMGarden.exe**. Supply your own
 
 The launcher requires the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If Windows reports a missing MSVCP140 or VCRUNTIME140 DLL, install the [official x64 package](https://aka.ms/vc14/vc_redist.x64.exe) once. ROMGarden itself runs offline. Keep the license and source folders with the download.
 
-To verify the download, save the matching .sha256 file from the same release. In PowerShell, run `Get-FileHash .\ROMGarden-v1.2.0-Windows-x64.zip -Algorithm SHA256` with your ZIP filename and compare the result with the checksum. Both executables show their version in Windows Properties under Details.
+To verify the download, save the matching .sha256 file from the same release. In PowerShell, run `Get-FileHash .\ROMGarden-v1.2.9-Windows-x64.zip -Algorithm SHA256` with your ZIP filename and compare the result with the checksum. Both executables show their version in Windows Properties under Details.
 
 For an upgrade, close both apps and back up the entire old folder. Extract the new ZIP over a copy of that folder. Verify your library, profiles and in-game saves before relying on the new copy. Keep the original folder for rollback. See [Quick start](../QUICKSTART.txt).
 
@@ -34,7 +34,7 @@ ROMGarden detects the first connected SDL gamepad. To switch controllers, discon
 
 ## Browse the library
 
-In the v1.2.9 preview, the five buttons above the library open Import (+), Screenshots, the Recycle Bin, Refresh and Library settings, from left to right. Hover over an icon for its shortcut. An underline identifies the current tab. Games without covers use the framed sprout. Drag the scrollbar to browse longer libraries, collections, play history or the Recycle Bin. If a search returns no games, clear the search or check the platform filter.
+In v1.2.9, the five buttons above the library open Import (+), Screenshots, the Recycle Bin, Refresh and Library settings, from left to right. Hover over an icon for its shortcut. An underline identifies the current tab. Games without covers use the framed sprout. Drag the scrollbar to browse longer libraries, collections, play history or the Recycle Bin. If a search returns no games, clear the search or check the platform filter.
 
 Select a game to see its cover, playtime and last played date beside the action menu. Choose Play history for individual sessions. Library prompts follow your theme, and file pickers use Windows settings.
 

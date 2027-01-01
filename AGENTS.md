@@ -10,7 +10,9 @@
 
 - Every version, including a patch, has its own `version/vX.Y.Z` branch. Use the existing local or remote branch for work in progress. For a new version, branch from the latest accepted main. Never develop directly on main or reuse a previous version branch.
 - Keep commits focused. Use the existing version pull request when one exists. Record checks, manual playtest instructions and outstanding limitations in the PR.
-- Produce a runnable portable Windows x64 artifact for each milestone through GitHub Actions. Merge after review and acceptance. Tag the accepted commit for release. Keep draft work separate from releases.
+- Produce a runnable portable Windows x64 artifact for each milestone through GitHub Actions. Before merging each version, review the README against the tested build. Keep download and setup instructions short, link to `https://github.com/Cosmic-Garden/ROMGarden/releases/latest`, and clearly label any features unavailable in the public download.
+- Merge only with explicit approval. After merging, compare the accepted version with the latest public GitHub Release. If they differ, report the gap and request release approval unless already granted. Merge approval alone does not authorize publication.
+- With explicit release approval, tag the accepted commit and publish its verified Windows x64 ZIP and SHA-256 checksum as the latest GitHub Release. Verify that the README download link resolves to that version, the ZIP downloads and its checksum matches. Check that the README setup steps match the published build and remove obsolete preview wording.
 - Put local playable copies in the ignored `Builds/` folder. Use the next three-digit number and version, for example `004 - v1.2.0 Preview`. Keep compiler output in `build/`. Never reuse a number or overwrite an existing library. Keep release asset names unchanged.
 
 ## Product priorities
