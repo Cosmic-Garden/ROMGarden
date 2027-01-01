@@ -44,7 +44,7 @@ Rectangle {
     readonly property var orders: ["Recently played", "Title A–Z", "Title Z–A"]
     readonly property var choices: sorting ? orders : systems
     function menuLabel(sort, i) {
-        if (width < 950) return sort ? ["Recent", "A–Z", "Z–A"][i] : (i ? systems[i] : "All")
+        if (width < 1010) return sort ? ["Recent", "A–Z", "Z–A"][i] : (i ? systems[i] : "All")
         return sort ? orders[i] : systems[i]
     }
     function selectUnderPointer(point) {
@@ -242,7 +242,7 @@ Rectangle {
         case Qt.Key_P: openPlatforms(); break
         case Qt.Key_PageUp: selectPlatform((platform+systems.length-1)%systems.length); break
         case Qt.Key_PageDown: selectPlatform((platform+1)%systems.length); break
-        case Qt.Key_Slash: search.forceActiveFocus(); break
+        case Qt.Key_Slash: search.begin(); break
         case Qt.Key_Down:
             if (folderAction >= 0) folderAction = -1
             else grid.moveCurrentIndexDown()
@@ -495,21 +495,53 @@ Rectangle {
             Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: "transparent"; border.width: 2; border.color: "#dce6f2" }
         }
     }
-    Rectangle {
-        x: parent.width-width-280; y: 24; width: Math.min(260,parent.width-702); height: 38
-        radius: 8; color: "#1b2533"; border.color: search.activeFocus ? root.mint : "#304055"
-        Label { x: 14; anchors.verticalCenter: parent.verticalCenter; color: root.quiet
-            visible: !search.text && !search.activeFocus; text: "Search games" }
-        Label { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-            visible: !search.text && !search.activeFocus; text: "/" }
-        TextInput {
-            id: search
-            anchors.fill: parent; anchors.margins: 10; color: "white"; clip: true
-            font.pixelSize: 15; selectByMouse: true
-            onTextChanged: root.update()
-            onAccepted: root.forceActiveFocus()
-            Keys.onEscapePressed: { clear(); root.forceActiveFocus() }
+    component GameSearch: Rectangle {
+        id: box
+        property alias text: input.text
+        function clear() { input.clear() }
+        function begin() { input.forceActiveFocus(); input.selectAll() }
+        height: 36; radius: 8; color: "#1b2533"
+        border.color: input.activeFocus ? root.mint : "#34465c"
+        Label {
+            x: 12; anchors.verticalCenter: parent.verticalCenter; color: root.quiet
+            visible: !input.text && !input.activeFocus
+            text: box.width < 154 ? "Search" : "Search games"
         }
+        TextInput {
+            id: input
+            anchors.left: parent.left; anchors.leftMargin: 12
+            anchors.right: parent.right; anchors.rightMargin: 34
+            anchors.verticalCenter: parent.verticalCenter
+            color: "white"; clip: true; font.pixelSize: 15; selectByMouse: true
+            Keys.onEscapePressed: { clear(); root.forceActiveFocus() }
+            Keys.onDownPressed: root.forceActiveFocus()
+            Keys.onReturnPressed: event => { event.accepted = true; root.forceActiveFocus() }
+            Keys.onEnterPressed: event => { event.accepted = true; root.forceActiveFocus() }
+        }
+        Label {
+            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            width: 32; horizontalAlignment: Text.AlignHCenter
+            color: reset.containsMouse && input.text ? root.mint : root.quiet
+            text: input.text ? "×" : "/"; font.pixelSize: input.text ? 21 : 15
+        }
+        MouseArea {
+            anchors.fill: parent; z: -1
+            cursorShape: Qt.IBeamCursor
+            onClicked: box.begin()
+        }
+        MouseArea {
+            id: reset
+            anchors.right: parent.right; width: 32; height: parent.height
+            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onClicked: { if (input.text) input.clear(); else box.begin() }
+        }
+    }
+    GameSearch {
+        id: search
+        anchors.left: libraryTabs.right; anchors.leftMargin: 10
+        anchors.right: tools.left; anchors.rightMargin: 10
+        y: 112
+        onTextChanged: root.update()
     }
     Button {
         id: binButton
@@ -542,6 +574,7 @@ Rectangle {
     }
     Rectangle { y: 86; width: parent.width; height: 1; color: "#273244" }
     Row {
+        id: libraryTabs
         x: 32; y: 112; spacing: 8
         Button { caption: "All games"; selected: root.section === 0; onClicked: root.choose(0) }
         Button { caption: "Favourites"; selected: root.section === 1; onClicked: root.choose(1) }
@@ -587,7 +620,7 @@ Rectangle {
     }
     Row {
         id: tools
-        readonly property int dropdownWidth: root.width < 950 ? 100 : 172
+        readonly property int dropdownWidth: root.width < 1010 ? 100 : 172
         anchors.right: parent.right; anchors.rightMargin: 32; y: 112; spacing: 6; z: 1
         Button {
             id: sortButton
@@ -896,6 +929,13 @@ Rectangle {
         property string stage: ""
         property string error: ""
         property var rows: []
+        property var libraryRows: []
+        function filterGames() {
+            const term = pickerSearch.text.trim().toLowerCase()
+            rows = libraryRows.filter(row => row[0].toLowerCase().includes(term)).concat([["Done","back"]])
+            optionsList.currentIndex = 0
+            optionsList.positionViewAtBeginning()
+        }
         readonly property bool editing: stage === "create" || stage === "rename"
         function open() {
             visible = true
@@ -914,9 +954,10 @@ Rectangle {
             error = ""
             root.forceActiveFocus()
             if (mode === "games") {
-                rows = catalog.collectionGames(root.collection).map(item =>
+                pickerSearch.clear()
+                libraryRows = catalog.collectionGames(root.collection).map(item =>
                     [item.title + "   /   " + item.platform,"game",item.member ? "Remove" : "Add",item.id])
-                    .concat([["Done","back"]])
+                filterGames()
             } else if (editing) {
                 rows = [["Save","save"],["Cancel","back"]]
                 field.text = mode === "rename" ? root.collection : ""
@@ -958,6 +999,7 @@ Rectangle {
                 if (error) return
                 const updated = rows.slice()
                 updated[i] = [row[0],"game",row[2] === "Add" ? "Remove" : "Add",row[3]]
+                libraryRows[libraryRows.findIndex(item => item[3] === row[3])] = updated[i]
                 rows = updated
                 optionsList.currentIndex = i
                 optionsList.positionViewAtIndex(i,ListView.Contain)
@@ -984,6 +1026,7 @@ Rectangle {
         }
         function navigate(key) {
             if (key === Qt.Key_Escape) back()
+            if (stage === "games" && key === Qt.Key_Slash) pickerSearch.begin()
             if (key === Qt.Key_Up) optionsList.decrementCurrentIndex()
             if (key === Qt.Key_Down) optionsList.incrementCurrentIndex()
             if (key === Qt.Key_Return || key === Qt.Key_Enter) act(optionsList.currentIndex)
@@ -991,7 +1034,7 @@ Rectangle {
         MouseArea { anchors.fill: parent; onClicked: collectionsPanel.back() }
         Rectangle {
             anchors.centerIn: parent; width: 500
-            height: Math.min(root.height-44, 154 + optionsList.count*42 + (collectionsPanel.editing ? 52 : 0))
+            height: Math.min(root.height-44, 154 + (collectionsPanel.stage === "games" ? 52 + (collectionsPanel.libraryRows.length+1)*42 : optionsList.count*42 + (collectionsPanel.editing ? 52 : 0)))
             radius: 14; color: "#1b2533"; border.color: "#34465c"
             MouseArea { anchors.fill: parent }
             Label { x: 28; y: 22; color: root.mint
@@ -1018,9 +1061,15 @@ Rectangle {
                     }
                 }
             }
+            GameSearch {
+                id: pickerSearch
+                visible: collectionsPanel.stage === "games"
+                x: 28; y: 92; width: 444
+                onTextChanged: if (visible) collectionsPanel.filterGames()
+            }
             ListView {
                 id: optionsList
-                x: 28; y: collectionsPanel.editing ? 144 : 92; width: 444; height: parent.height-y-54
+                x: 28; y: collectionsPanel.editing || pickerSearch.visible ? 144 : 92; width: 444; height: parent.height-y-54
                 model: collectionsPanel.rows; clip: true; spacing: 6
                 boundsBehavior: Flickable.StopAtBounds; keyNavigationWraps: true
                 delegate: Button {
@@ -1045,7 +1094,7 @@ Rectangle {
                 x: 28; y: parent.height-41; width: 444; color: collectionsPanel.error ? "#ffadb1" : root.quiet
                 text: collectionsPanel.error || (collectionsPanel.stage === "delete" ? "All games and saves will be kept." :
                     collectionsPanel.editing ? "Type a name with the keyboard." :
-                    collectionsPanel.stage === "games" ? "Changes apply immediately. Games stay in the library." : "Select a collection to open it or create a new one.")
+                    collectionsPanel.stage === "games" ? (optionsList.count === 1 ? "No matching games." : "Changes apply immediately. Games stay in the library.") : "Select a collection to open it or create a new one.")
             }
         }
     }

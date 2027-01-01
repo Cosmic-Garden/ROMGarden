@@ -332,7 +332,20 @@ int main(int argc, char** argv) {
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().isEmpty();
         key(Qt::Key_Up);
+        auto searchFor = [&](const QString& text) {
+            key(Qt::Key_Slash);
+            QKeyEvent input(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier,text);
+            QCoreApplication::sendEvent(&view,&input);
+            key(Qt::Key_Return);
+        };
         key(Qt::Key_Return); // Add or remove games
+        searchFor("lUnAr");
+        key(Qt::Key_Return);
+        ok &= catalog.games().size() == 1 && catalog.games().first().toMap()["title"] == "Lunar Post";
+        if (preview) view.grabWindow().save("picker-search.png");
+        key(Qt::Key_Return);
+        ok &= catalog.games().isEmpty();
+        searchFor("Cloud");
         key(Qt::Key_Return);
         ok &= catalog.games().size() == 1;
         if (preview) view.grabWindow().save("membership.png");
@@ -462,8 +475,15 @@ int main(int argc, char** argv) {
         key(Qt::Key_F);
         key(Qt::Key_E);
         ok &= catalog.games().size() == 1;
+        searchFor("zzz");
+        ok &= catalog.games().isEmpty();
+        searchFor("orchard");
+        ok &= catalog.games().size() == 1;
         key(Qt::Key_V);
         ok &= view.rootObject()->property("list").toBool();
+        key(Qt::Key_Escape);
+        searchFor("trail");
+        ok &= catalog.games().size() == 1;
         key(Qt::Key_Escape);
         previewHover("list-hover.png");
         key(Qt::Key_P);

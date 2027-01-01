@@ -220,7 +220,9 @@ From v1.2.3, total playtime across profiles appears at the top right of each cov
 
 Click the folder button **Collections**, press **C** on the keyboard or use the controller shoulder buttons. Select a collection to open it directly. **New collection** opens an empty folder after you enter a name on the keyboard and save it.
 
-Inside a collection, **Add or remove games** lists the whole library. Select a game to toggle its membership immediately. Choose **Done** to return. A game can belong to multiple collections. **Rename** and **Delete collection** apply to this folder only. Deleting a collection leaves games, favourites and saves intact.
+The search bar between **Collections** and the sort button filters All games, Favourites or the current folder. Click it or press **/** to type. Enter returns to the results. Click **×** to clear the search.
+
+Inside a collection, **Add or remove games** lists the whole library. Its own search field matches titles and platforms independently of the library search. Select a game to toggle its membership immediately. Choose **Done** to return. A game can belong to multiple collections. **Rename** and **Delete collection** apply to this folder only. Deleting a collection leaves games, favourites and saves intact.
 
 Press Up from the first row to reach the folder controls, then Left or Right to choose an action. Down returns to the games. Esc or the controller cancel button returns to the collection picker.
 
