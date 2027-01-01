@@ -580,6 +580,8 @@ static int preview(int argc, wchar_t** argv) {
     }
     host.open(test,fs::exists(dir / "software.txt"));
     Core core(dir / "azahar_libretro.dll",host);
+    if (core.version() != "Azahar 2127.1.1-rg-offline1")
+        throw std::runtime_error("This preview requires the ROMGarden offline Azahar core.");
     std::cout << core.version() << std::endl;
     if (managed || exercise) {
         progress.emplace(data,profile,core.version());
@@ -701,6 +703,7 @@ static int preview(int argc, wchar_t** argv) {
               << ", " << host.samples << " stereo samples" << std::endl;
     controller=host.menu.gamepad;
     requested=host.menu.restart;
+    if (speedTest && !host.samples) { std::cerr << "No game audio was produced. Check local system data.\n"; return 7; }
     return !host.failed && host.frames >= (test ? unsigned(target) : 1u) ? 0 : 5;
     };
     // Tear down the core and its private filesystem before mounting another profile.
