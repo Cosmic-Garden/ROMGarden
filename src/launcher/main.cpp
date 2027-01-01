@@ -324,7 +324,7 @@ int main(int argc, char** argv) {
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
         if (preview) view.grabWindow().save("managed.png");
-        for (int i=0; i<7; ++i) key(Qt::Key_Down);
+        key(Qt::Key_Down); // Play history follows Play.
         key(Qt::Key_Return);
         auto historyPanel = view.rootObject()->findChild<QQuickItem*>("historyPanel");
         ok &= historyPanel && historyPanel->isVisible();
@@ -335,7 +335,7 @@ int main(int argc, char** argv) {
         ok &= historyList && historyList->property("currentIndex").toInt() == 9;
         key(Qt::Key_Escape);
         ok &= historyPanel && !historyPanel->isVisible() && view.rootObject()->property("details").toBool();
-        key(Qt::Key_Up);
+        for (int i=0; i<6; ++i) key(Qt::Key_Down);
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("artwork").toBool();
         // Let Qt position the new delegates before hit-testing the two tiles.

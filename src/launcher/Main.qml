@@ -90,10 +90,10 @@ Rectangle {
     property bool managed: !!game && game.source === "Managed"
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
         importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
-        managed ? [["Play","play"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
-                   ["Rename","rename"],["Artwork","art"],["Play history","history"],["Toggle favourite","star"],["Remove from library","askRemove"]]
+        managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
+                   ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
                    :
-                  [["Play","play"],["Import a managed copy","import"],["Show ROM","show"],["Play history","history"],["Toggle favourite","star"],["Remove from library","askRemove"]]
+                  [["Play","play"],["Play history","history"],["Import a managed copy","import"],["Show ROM","show"],["Toggle favourite","star"],["Remove from library","askRemove"]]
     function perform(action, url) {
         if (action === "history") {
             history = catalog.history(game.id)
