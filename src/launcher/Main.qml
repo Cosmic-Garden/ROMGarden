@@ -9,7 +9,15 @@ Rectangle {
     readonly property var colors: themes[themeIndex]
     property bool settingsSelected: false
     function fade(alpha) { return Qt.rgba(color.r,color.g,color.b,alpha) }
-    function bannerClip(index) { return Qt.rect(0,index === 2 ? 514 : 0,1536,504) }
+    component ThemeBanner: Image {
+        required property int theme
+        source: theme ? "qrc:/seasons.png" : "qrc:/garden.png"
+        sourceClipRect: Qt.rect(0,theme === 2 ? 514 : 0,1536,504)
+        fillMode: Image.PreserveAspectCrop
+        // Keep the orchard moon above the bridge when the header is shallow.
+        verticalAlignment: theme === 1 ? Image.AlignTop : Image.AlignVCenter
+        clip: true
+    }
     onThemeIndexChanged: {
         if (logo) logo.requestPaint()
         if (refreshIcon) refreshIcon.requestPaint()
@@ -521,9 +529,11 @@ Rectangle {
     }
     Rectangle {
         width: root.width; height: root.banner; color: root.colors.background; clip: true
-        Image {
-            anchors.centerIn: parent; width: Math.min(parent.width*0.66, parent.height*5.1); height: root.themeIndex === 1 ? parent.height : Math.max(parent.height,width/4.3)
-            source: root.themeIndex ? "qrc:/seasons.png" : "qrc:/garden.png"; sourceClipRect: root.bannerClip(root.themeIndex)
+        ThemeBanner {
+            theme: root.themeIndex
+            anchors.centerIn: parent
+            height: parent.height
+            width: Math.min(parent.width*0.66, height*4.05)
             Rectangle {
                 anchors.fill: parent
                 gradient: Gradient {
@@ -1137,10 +1147,9 @@ Rectangle {
                             color: modelData.panel
                             border.width: chosen ? 3 : 1
                             border.color: chosen || pick.containsMouse ? modelData.accent : modelData.edge
-                            Image {
+                            ThemeBanner {
+                                theme: index
                                 x: 5; y: 5; width: parent.width-10; height: 70
-                                source: index ? "qrc:/seasons.png" : "qrc:/garden.png"
-                                sourceClipRect: root.bannerClip(index)
                             }
                             Label {
                                 x: 14; y: 90; text: modelData.name; color: modelData.text

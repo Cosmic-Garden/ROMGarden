@@ -254,7 +254,14 @@ int main(int argc, char** argv) {
             key(Qt::Key_Right);
             key(Qt::Key_Return);
             ok &= !themePanel->isVisible() && catalog.themeIndex() == index;
-            if (preview) view.grabWindow().save(QString("theme-%1.png").arg(index));
+            if (preview) {
+                view.grabWindow().save(QString("theme-%1.png").arg(index));
+                view.resize(1440,620);
+                QCoreApplication::processEvents();
+                view.grabWindow().save(QString("wide-%1.png").arg(index));
+                view.resize(1100,710);
+                QCoreApplication::processEvents();
+            }
         }
         auto formattedTime = [&](int minutes) {
             QVariant result;
