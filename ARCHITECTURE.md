@@ -71,7 +71,7 @@ In v0.5.0 each portable directory has one library window per Windows session. Re
 1. Resolve a game ID and profile. Play boots the original title screen by default. Resume explicitly loads a compatible previous state. Allow a configurable preference. Create a default profile on first play and remember the last selection.
 2. Pass stable IDs and launch mode to Player. A desktop shortcut invokes Player directly with a game-specific name and icon. Player uses the same settings and saves without needing the launcher open. Moving a portable install may require regenerating shortcuts.
 3. Player locks the profile, loads the core and opens a game-named window with its own icon. Signal readiness only after the game loads. Restore the library if startup fails.
-   The 3DS launcher blocks library input while the player initializes. Keep the library window available to transfer Windows foreground activation to the tracked player. Respect a switch to another application. Hide on the first frame when hide-on-play is enabled and the tray is available.
+   For every platform the launcher blocks library input while the player initializes. Keep the library window available to transfer Windows foreground activation to the tracked player. Respect a switch to another application. Hide on the first frame when hide-on-play is enabled and the tray is available.
 4. By default hide the launcher to the tray after success, suspend unnecessary rendering and restore it after the last launcher-started game exits. Both behaviours are configurable. Allow manual tray restore. Report crashes. Closing the launcher must leave games running. Shortcut launches should never open the library unexpectedly.
 5. Proposed implementation uses local process handles and a readiness signal. Record sessions independently so the launcher can reconcile after a direct launch or restart. No background service required. Allow different profiles concurrently. Prevent simultaneous writes to one profile and block ROM changes while it is running.
 
@@ -94,7 +94,7 @@ Use SDL3 gamepad mapping and separate gameplay inputs from player hotkeys. Allow
 | L / R | L1 / R1 |
 | Start / Select | Options / Create |
 | Speedup / Overlay | L3 / Touchpad tap |
-| Exit Player | Hold touchpad for one second and confirm. L2 is free during gameplay. |
+| Exit Player | Hold touchpad for two seconds and confirm in v1.3.0. L2 is free during gameplay. |
 | Library | L2 imports, R3 opens screenshots for the selected game, and holding the touchpad for two seconds exits. |
 
 In v1.2.2, select prompts and bindings by SDL controller family. Use the tray layout override when detection is inaccurate. Without a touchpad, combine Back and Start for settings and exit. Leave the right trigger available for sorting. On focus loss ignore keyboard and controller input and clear held actions. Proposed defaults keep gameplay and audio running when unfocused and pause/mute when minimized. Make these configurable. On active controller disconnect pause by default, notify, recognize reconnection and wait for manual resume. Allow keyboard takeover.

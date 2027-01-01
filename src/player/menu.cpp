@@ -83,6 +83,7 @@ void Menu::open(const Settings& settings, bool lostPad) {
     cheats = editingCodes = false;
     speedMenu = false;
     target = profile;
+    exitSelected = screenPreview = cancelPreview = false;
     confirmExit = false;
     confirmRestart = confirmShortcut = false;
     importPath.clear();
@@ -103,7 +104,7 @@ void Menu::requestExit(const Settings& settings, bool controller) {
 void Menu::moveStick(int x, int y, Uint64 now) {
     // The import prompt tracks real axis events, not held navigation repeats.
     if (pending == SaveAction::ImportSave) return;
-    if (capturing || profilePrompt != SaveAction::None || confirmExit || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
+    if (capturing || profilePrompt != SaveAction::None || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
         waitForCenter = true;
         return;
     }
@@ -411,9 +412,32 @@ void Menu::handleSpeed(SDL_Scancode key, SDL_GamepadButton pad, bool select, boo
 }
 
 bool Menu::pointHome(float x, float y, bool click) {
-    if (page!=Home || confirmExit || speedMenu || panelBounds.w<=0 || panelBounds.h<=0) return false;
+    if ((page!=Home && !confirmExit) || speedMenu || panelBounds.w<=0 || panelBounds.h<=0) return false;
+    if (screenPreview) {
+        const SDL_FPoint point{x,y};
+        if (!click || !SDL_PointInRectFloat(&point,&panelBounds)) return false;
+        SDL_Event e{};
+        e.type=SDL_EVENT_KEY_DOWN;
+        bool left=x<panelBounds.x+panelBounds.w/2;
+        e.key.scancode=y<panelBounds.y+panelBounds.h/2 ?
+            (left ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT) :
+            (left ? SDL_SCANCODE_RETURN : SDL_SCANCODE_ESCAPE);
+        return handle(e);
+    }
     x = (x-panelBounds.x)*480/panelBounds.w;
     y = (y-panelBounds.y)*344/panelBounds.h;
+    if (confirmExit) {
+        if (x<32 || x>=448 || (x>=232 && x<248) || y<200 || y>=242) return false;
+        gamepad=false;
+        exitSelected=x>=248;
+        if (click) {
+            SDL_Event e{};
+            e.type=SDL_EVENT_KEY_DOWN;
+            e.key.scancode=SDL_SCANCODE_RETURN;
+            return handle(e);
+        }
+        return false;
+    }
     const int step = draft.isDS() ? 24 : 29;
     if (x<18 || x>=462 || y<36 || y>=36+homeCount()*step) return false;
     row = int(y-36)/step;
@@ -422,7 +446,7 @@ bool Menu::pointHome(float x, float y, bool click) {
     SDL_Event event{};
     event.type = SDL_EVENT_KEY_DOWN;
     event.key.scancode = SDL_SCANCODE_RETURN;
-    if ((row==2 || row==4 || (draft.isDS() && row==5)) && x>=300)
+    if ((row==2 || row==4) && x>=300)
         event.key.scancode = x<428 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT;
     return handle(event);
 }
@@ -510,9 +534,28 @@ bool Menu::handle(SDL_Event e) {
             confirmRestart = confirmShortcut = false;
         return false;
     }
+    if (screenPreview) {
+        const int dx=int(key==SDL_SCANCODE_RIGHT || pad==SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
+                    -int(key==SDL_SCANCODE_LEFT || pad==SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        if (dx) change(draft,row==5 ? 12 : 14,dx);
+        if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN ||
+            pad==SDL_GAMEPAD_BUTTON_DPAD_UP || pad==SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+            change(draft,14,1);
+        if (select || back || pad==SDL_GAMEPAD_BUTTON_EAST) {
+            cancelPreview=!select;
+            if (cancelPreview) draft.screens=beforePreview;
+            screenPreview=false;
+            waitForCenter=true;
+        }
+        return false;
+    }
     if (confirmExit) {
-        if (select) quit = true;
-        if (back || pad == SDL_GAMEPAD_BUTTON_EAST) {
+        if (key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_RIGHT ||
+            pad==SDL_GAMEPAD_BUTTON_DPAD_LEFT || pad==SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
+            exitSelected=!exitSelected;
+        if (select && exitSelected) quit=true;
+        if ((select && !exitSelected) || back || pad == SDL_GAMEPAD_BUTTON_EAST) {
+            exitSelected=false;
             confirmExit = false;
             return exitFromGame;
         }
@@ -592,8 +635,14 @@ bool Menu::handle(SDL_Event e) {
         else if (row==4) {
             if (select) { speedMenu=true; speedRow=0; waitForCenter=true; }
             else { speedRow=0; handleSpeed(key,pad,false,false); }
-        } else if (draft.isDS() && row==5) change(draft,12,dx ? dx : 1);
-        else if (draft.isDS() && row==6) change(draft,14,1);
+        } else if (draft.isDS() && (row==5 || row==6)) {
+            if (select) {
+                beforePreview=draft.screens;
+                screenPreview=true;
+                cancelPreview=false;
+                waitForCenter=true;
+            }
+        }
         else if (select && row==count-1) confirmExit=true;
         else if (select) {
             page=row==1 ? 3 : row==count-3 ? (gamepad ? 2 : 1) : 0;
@@ -729,8 +778,9 @@ bool Menu::draw(SDL_Renderer* r, SDL_Gamepad* pad, SDL_Texture** cache) const {
         !SDL_GetCurrentRenderOutputSize(r, &w, &h)) return false;
     if (w <= 0 || h <= 0) return true;
     float scale = cache ? std::min(w/510.f,h/370.f) : std::min(w/480.f,h/344.f);
-    int width = std::max(1, int(SDL_roundf(480*scale)));
-    int height = std::max(1, int(SDL_roundf(344*scale)));
+    if (screenPreview) scale=std::min(w/326.f,h/215.f);
+    int width = std::max(1, int(SDL_roundf((screenPreview ? 300 : 480)*scale)));
+    int height = std::max(1, int(SDL_roundf((screenPreview ? 52 : 344)*scale)));
     SDL_Texture* local = nullptr;
     auto& panel = cache ? *cache : local;
     if (!panel || panel->w != width || panel->h != height) {
@@ -739,6 +789,7 @@ bool Menu::draw(SDL_Renderer* r, SDL_Gamepad* pad, SDL_Texture** cache) const {
         if (!panel) return false;
     }
     SDL_FRect dest{float((w-width)/2),float((h-height)/2),float(width),float(height)};
+    if (screenPreview) dest.y=float(h-height-4);
     panelBounds = dest;
     bool ok = ui::paint(panel, scale, [&](ui::Canvas& canvas) {
         paint(canvas, pad);
@@ -762,6 +813,18 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         else r.color(ui::palette.text);
         r.text(float(x), float(y), line);
     };
+    if (screenPreview) {
+        auto value=row==5 ? option(draft,12) : draft.screens.layout==4 ?
+            std::string(draft.screens.swap ? "Lower" : "Upper") : "Swap: "+option(draft,14);
+        text(10,8,"<",true);
+        text(150-int(value.size())*4,8,value);
+        text(282,8,">",true);
+        if (gamepad) { glyph(r,type,acceptButton,32,33); glyph(r,type,cancelButton,182,33); }
+        else { badge(r,15,33,"Enter"); badge(r,170,33,"Esc"); }
+        text(76,33,"Apply");
+        text(220,33,"Cancel");
+        return;
+    }
     auto confirmButtons = [&](const char* label, bool destructive) {
         constexpr int width = 200, gap = 16;
         auto actionButton = [&](int x, SDL_GamepadButton button, const char* key, const char* title) {
@@ -884,14 +947,25 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(392,313,"Back");
         return;
     }
-    if (page==Home) {
-        if (confirmExit) {
-            confirmation("PLAYBACK",true);
-            text(32,86,"Exit game?",true);
-            text(32,136,"Unsaved progress and settings will be lost.");
-            confirmButtons("Exit game",true);
-            return;
+    if (confirmExit) {
+        confirmation("PLAYBACK",true);
+        text(32,96,"Exit game?",true);
+        text(32,136,"Unsaved game progress will be lost.");
+        for (int i=0;i<2;++i) {
+            int x=32+i*216;
+            bool selected=exitSelected==bool(i);
+            r.color(selected ? (i ? ui::palette.danger : ui::palette.selection) : ui::palette.panel);
+            r.fill({float(x),200,200,42});
+            r.color(i ? (selected ? ui::palette.background : ui::palette.danger) : ui::palette.text);
+            r.text(float(x+(i ? 84 : 76)),217,i ? "Exit" : "Cancel");
         }
+        if (gamepad) { glyph(r,type,acceptButton,32,286); glyph(r,type,cancelButton,328,286); }
+        else { badge(r,32,286,"Enter"); badge(r,328,286,"Esc"); }
+        text(98,286,"Select");
+        text(380,286,"Back");
+        return;
+    }
+    if (page==Home) {
         text(24,15,"ROMGARDEN   /   PAUSED",true);
         const int step=draft.isDS() ? 24 : 29;
         auto item=[&](int i, std::string label, std::string value) {
@@ -1236,7 +1310,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         prompt(315,313,cancelButton,"Esc","Cancel");
         return;
     }
-    if (confirmExit || confirmRestart || confirmShortcut) {
+    if (confirmRestart || confirmShortcut) {
         r.color(ui::palette.background);
         r.clear();
         confirmation(confirmShortcut ? "DESKTOP SHORTCUT" : "PLAYBACK",false);
@@ -1276,7 +1350,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
     else if (!page && draft.isDS() && row >= 12 && row <= 14)
         text(24,282,"This game only. F2 swaps screens during play.",true);
     else if (page && row == rows + 1) text(24,282,"Capture the game image without pausing.",true);
-    else if (page && row == rows) text(24,282,page == 2 ? "Hold for 1 second to open the exit prompt." :
+    else if (page && row == rows) text(24,282,page == 2 ? "Hold for 2 seconds to open the exit prompt." :
         "Press during gameplay to open the exit prompt.",true);
     else if (page && draft.isDS()) text(24,282,page == 2 ?
         std::string("Stylus: Right stick + unassigned ") + draft.triggerName(Settings::leftTrigger) + "." : "F2: Swap screens    F3: Hold to blow into mic",true);

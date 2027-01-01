@@ -64,6 +64,8 @@ struct Menu {
     bool pointHome(float x, float y, bool click);
     Settings draft;
     std::string notice;
+    bool exitSelected{}, screenPreview{}, cancelPreview{};
+    DsDisplay beforePreview{};
     bool confirmExit{}, exitFromGame{}, quit{}, confirmRestart{}, confirmShortcut{};
     void requestExit(const Settings& settings, bool controller);
     bool bindExit(int button);

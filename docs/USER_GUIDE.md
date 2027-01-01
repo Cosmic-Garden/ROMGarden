@@ -26,7 +26,7 @@ ROMGarden detects the first connected SDL gamepad. To switch controllers, discon
 | Player settings | Click touchpad | View + Menu | Minus + Plus |
 | Fast-forward / screenshot | L3 / R3 | Press left / right stick | Press left / right stick |
 
-**Without a touchpad**, press the two small centre buttons together. On Xbox, View has overlapping rectangles and Menu has three lines. On Nintendo, use the minus and plus buttons. Generic controllers use Back and Start. Press both within 120 ms of each other. Release quickly to open Settings in a game. Hold for one second to request game exit, or two seconds to close the library. Pressing just one still performs its normal action after a short delay. On PlayStation, use the touchpad for the same actions.
+**Without a touchpad**, press the two small centre buttons together. On Xbox, View has overlapping rectangles and Menu has three lines. On Nintendo, use the minus and plus buttons. Generic controllers use Back and Start. Press both within 120 ms of each other. Release quickly to open Settings in a game. In the v1.3.0 preview, hold for two seconds to request game exit or close the library. Pressing just one still performs its normal action after a short delay. On PlayStation, use the touchpad for the same actions.
 
 **Wrong prompts?** Right-click the ROMGarden tray icon and choose **Controller layout**. Select Auto, PlayStation, Xbox, Nintendo or Generic. The choice applies to the library and the next game or controller connection. It changes the layout, not the physical availability of a touchpad. The setting is stored in `Config/controller.txt`. If your device lacks a required button, use F1 or Esc on the keyboard.
 
@@ -156,7 +156,7 @@ ROMGarden includes melonDS DS 1.4.0 (`Cores/melondsds_libretro.dll`). If you use
 
 Import a local uncompressed **.nds** file, place it beside the executables, or open it directly with the Player. Choose **NDS** in the platform filter. Both 256×192 screens appear vertically by default. With the mouse, click and drag on the lower screen. On DualSense, aim with the right stick and press L2 to touch. Leave L2 unassigned to other actions to use the stylus. DS X and Y default to C and V on the keyboard or Triangle and Square on DualSense. Remap them under Keyboard or Gamepad. The DS Player uses **Config/player-nds.json** to keep your existing bindings intact.
 
-In the v1.3.0 preview choose **Layout** on the pause screen. For the screen gap, open **More settings**. In v1.2.9, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
+In the v1.3.0 preview select **Layout** or **Swap screens** on the pause screen. Left and Right preview changes on the paused game. Apply with Enter or Cross. Esc or Circle cancels and restores the window. For the screen gap, open **More settings**. In v1.2.9, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
 
 Hold **F3** on the keyboard to simulate blowing into the DS microphone. The Player never opens a real microphone. Existing key bindings take priority over F2 and F3. Under **Saves → Cheat codes**, enter Action Replay lines of 16 hex digits each, separated by newlines or `+`. They run together as one group when enabled for the session. Back up first. Actual code effects and microphone reactions need game-specific testing.
 
@@ -177,7 +177,7 @@ The core uses replacement BIOS code and cartridge-specific save sizes. Save in-g
 | Pause and configure | F1 | Touchpad click |
 | Take screenshot | F12 | Right-stick click (R3) |
 | Fast-forward | Space | L3 (left stick click) |
-| Exit during gameplay | Esc | Hold the touchpad for one second |
+| Exit during gameplay | Esc | Hold the touchpad for two seconds (v1.3.0 preview) |
 
 ## Fast-forward and direct shortcuts
 
@@ -197,7 +197,7 @@ The pause menu and startup popup use SDL’s original pixel lettering. Windows G
 
 For four seconds at launch, a hint in the lower-right corner shows settings, exit and fast-forward shortcuts. It starts with controller prompts if a gamepad is connected, follows keyboard or gamepad button input and disappears on gameplay input. Disable **Show startup hints** on Playback to hide it on future launches.
 
-In the v1.3.0 preview the pause screen starts with **Resume** and **Saves and profiles**. Adjust volume with Left or Right, or select it to mute. Open **Controls** to remap buttons or **More settings** for the full tabs. Esc or Circle returns from a tab to the pause screen. Select Resume to apply changes. The 3DS preview plays a short volume sample too.
+In the v1.3.0 preview the pause screen starts with **Resume** and **Saves and profiles**. Display switches immediately. Adjust volume with Left or Right, or select it to mute. Open **Controls** to remap buttons or **More settings** for the full tabs. Esc or Circle returns from a tab to the pause screen. Select Resume to apply changes. The 3DS preview plays a short volume sample too.
 
 Open Settings during gameplay to pause the game. Prompts follow the last input. Closing the window discards unapplied settings.
 
@@ -211,8 +211,8 @@ Open Settings during gameplay to pause the game. Prompts follow the last input. 
 
 Save in-game before exiting. Closing the Player only writes existing save RAM.
 
-- On the **keyboard**, press **Esc** during gameplay to open the exit prompt. Press Enter to exit or Esc to cancel.
-- On **DualSense**, hold the touchpad down for one second until the ring fills. Press Cross to exit or Circle to cancel. Releasing within 350 ms opens Settings. Releasing after that but before the ring fills cancels the hold.
+- On the **keyboard**, press **Esc** during gameplay to open the exit prompt. In the preview, select Exit with Right and confirm with Enter, or press Esc to cancel.
+- On **DualSense**, in the v1.3.0 preview, hold the touchpad for two seconds until the bar fills. Cancel is selected first. Move right to Exit and press Cross to confirm, or Circle to go back. A shorter press opens Settings.
 
 You can also choose **Exit game** in Settings. Remap the exit shortcuts under **Keyboard** or **Gamepad**. Reset the corresponding page to restore its default. Older L2 exit bindings move to the touchpad once.
 

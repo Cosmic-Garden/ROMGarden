@@ -69,7 +69,7 @@ struct Player : Host {
         SDL_FRect top, bottom;
     };
     Screens screens() const {
-        auto [layout,gap,swap] = settings.screens;
+        auto [layout,gap,swap] = menu.active ? menu.draft.screens : settings.screens;
         Screens s{256,192,{0,0,256,192},{}};
         if (layout == 0) {
             s.h = 384 + gap;
@@ -101,7 +101,7 @@ struct Player : Host {
     bool previewing{};
     bool exitArmed{}, exitHeld{};
     Uint64 exitStart{};
-    static constexpr Uint64 exitDuration = 1000;
+    static constexpr Uint64 exitDuration = 2000;
 
     Uint64 notificationUntil{};
     std::string notification;
@@ -123,7 +123,7 @@ struct Player : Host {
 
     void handleExitButton(bool down, Uint64 now) {
         const bool tap = settings.exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD &&
-            exitHeld && !down && now - exitStart < 350;
+            exitHeld && !down && now - exitStart < exitDuration;
         if (exitShortcut(down,now)) menu.requestExit(settings, true);
         else if (tap) {
             menu.open(settings);
@@ -138,29 +138,15 @@ struct Player : Host {
     void drawExitHold(Uint64 now) {
         if (!exitHeld || now < exitStart) return;
         const float progress = std::min(1.f,float(now-exitStart)/exitDuration);
-        const bool touch = settings.exitPad == SDL_GAMEPAD_BUTTON_TOUCHPAD && pad &&
-            SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD);
-        const float span = touch ? 142.f : 118.f;
-        SDL_FRect box{((ds ? screens().w : width)-span)/2,float(ds ? screens().h : height)-27,span,22};
+        SDL_FRect bar{6,6,108,20};
         overlayColor(ui::palette.background);
-        SDL_RenderFillRect(renderer,&box);
-        overlayColor(ui::palette.text);
-        if (touch) {
-            const float x = box.x+25, y = box.y+5;
-            SDL_FPoint outline[]{{x,y},{x+20,y},{x+18,y+12},{x+2,y+12},{x,y}};
-            SDL_RenderLines(renderer,outline,5);
-            SDL_RenderLine(renderer,x+10,y+2,x+10,y+8);
-            SDL_RenderLine(renderer,x+7,y+5,x+10,y+8);
-            SDL_RenderLine(renderer,x+13,y+5,x+10,y+8);
-        }
-        SDL_RenderDebugText(renderer,box.x+(touch ? 50 : 25),box.y+7,"(Hold) Exit");
-        for (int i=0; i<64; ++i) {
-            const float angle = i * 6.2831853f/64;
-            if (i < progress*64) overlayColor(ui::palette.accent);
-            else overlayColor(ui::palette.edge);
-            SDL_FRect dot{box.x+11+7*SDL_sinf(angle),box.y+10-7*SDL_cosf(angle),2,2};
-            SDL_RenderFillRect(renderer,&dot);
-        }
+        SDL_RenderFillRect(renderer,&bar);
+        overlayColor(ui::palette.accent);
+        SDL_RenderDebugText(renderer,12,12,"Hold to exit");
+        bar.y+=18;
+        bar.h=2;
+        bar.w*=progress;
+        SDL_RenderFillRect(renderer,&bar);
         SDL_SetRenderDrawColor(renderer,0,0,0,255);
     }
 
@@ -171,10 +157,14 @@ struct Player : Host {
                 SDL_LOGICAL_PRESENTATION_LETTERBOX));
     }
 
+    bool shownFullscreen{}, previewOpen{};
+    SDL_Rect previewBounds{};
+    DsDisplay displayedScreens{};
     void display() {
+        shownFullscreen=menu.active ? menu.draft.display : settings.display;
         if (!testing) {
             check(SDL_SetWindowFullscreenMode(window, nullptr));
-            check(SDL_SetWindowFullscreen(window, settings.display != 0));
+            check(SDL_SetWindowFullscreen(window, shownFullscreen));
             check(SDL_SyncWindow(window));
         }
         check(presentation());
@@ -293,14 +283,52 @@ struct Player : Host {
         if (!SDL_RenderPresent(renderer)) failed = true;
     }
 
+    void updatePreview() {
+        if (shownFullscreen!=bool(menu.draft.display)) display();
+        if (!ds) return;
+        const bool canFit=!testing && !shownFullscreen && !(SDL_GetWindowFlags(window)&SDL_WINDOW_MAXIMIZED);
+        if (menu.screenPreview && !previewOpen) {
+            previewOpen=true;
+            displayedScreens=menu.beforePreview;
+            SDL_GetWindowPosition(window,&previewBounds.x,&previewBounds.y);
+            SDL_GetWindowSize(window,&previewBounds.w,&previewBounds.h);
+        }
+        if (previewOpen && canFit) {
+            if (menu.cancelPreview) {
+                check(SDL_SetWindowSize(window,previewBounds.w,previewBounds.h));
+                check(SDL_SetWindowPosition(window,previewBounds.x,previewBounds.y));
+                check(SDL_SyncWindow(window));
+            } else if (displayedScreens!=menu.draft.screens) {
+                auto s=screens();
+                SDL_Rect usable{};
+                float zoom=2.f;
+                if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window),&usable))
+                    zoom=std::min({zoom,(usable.w-32.f)/s.w,(usable.h-72.f)/s.h});
+                check(SDL_SetWindowSize(window,int(s.w*zoom),int(s.h*zoom)));
+                check(SDL_SetWindowPosition(window,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED));
+                check(SDL_SyncWindow(window));
+            }
+        }
+        if (previewOpen) displayedScreens=menu.draft.screens;
+        previewOpen=menu.screenPreview;
+        menu.cancelPreview=false;
+    }
     void drawOverlay() {
+        updatePreview();
         if (!texture) {
             check(menu.draw(renderer, pad));
             return;
         }
         check(presentation());
         check(SDL_RenderClear(renderer));
+        if (menu.screenPreview && frame.size()==size_t(width)*height)
+            check(SDL_UpdateTexture(texture,nullptr,frame.data(),int(width*2)));
         check(drawGame());
+        if (menu.screenPreview) {
+            check(menu.draw(renderer,pad,&overlay));
+            check(presentation());
+            return;
+        }
         check(SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED));
         check(SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND));
         check(SDL_SetRenderDrawColor(renderer,6,10,18,150));
@@ -342,7 +370,7 @@ struct Player : Host {
     }
 
     void resume() {
-        bool modeChanged = menu.draft.display != settings.display;
+        if (previewOpen) updatePreview();
         bool resized = ds && menu.draft.screens != settings.screens;
         if (menu.draft != settings) {
             try {
@@ -357,9 +385,9 @@ struct Player : Host {
         menu.active = false;
         exitArmed = exitHeld = false;
         suppress = true;
-        if (modeChanged) display();
+        if (shownFullscreen!=bool(settings.display)) display();
         else check(presentation());
-        if (resized && !testing && !settings.display && !(SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED)) {
+        if (resized && displayedScreens!=settings.screens && !testing && !settings.display && !(SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED)) {
             auto s = screens();
             SDL_Rect usable{};
             float zoom = 2.f;
@@ -401,7 +429,7 @@ struct Player : Host {
                 exitArmed = exitHeld = false;
             }
             if (SDL_GetKeyboardFocus() != window) continue;
-            if (menu.active && menu.page==Menu::Home && !menu.speedMenu &&
+            if (menu.active && (menu.page==Menu::Home || menu.confirmExit) && !menu.speedMenu &&
                 ((e.type==SDL_EVENT_MOUSE_MOTION && (e.motion.xrel || e.motion.yrel)) ||
                  (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button==SDL_BUTTON_LEFT))) {
                 const bool click=e.type==SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -411,6 +439,7 @@ struct Player : Host {
                     bool muted=menu.draft.muted;
                     if (menu.pointHome((click ? e.button.x : e.motion.x)*pw/w,
                                        (click ? e.button.y : e.motion.y)*ph/h,click)) resume();
+                    else if (menu.quit) return false;
                     else if (old!=menu.draft.volume || muted!=menu.draft.muted) previewVolume();
                 }
                 continue;
