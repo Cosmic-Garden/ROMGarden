@@ -80,6 +80,7 @@ Catalog::Catalog(const QString& path) : root(path),
     root.mkpath("Library");
     root.mkpath("Data");
     root.mkpath("Config");
+    groups = read(root.filePath("Config/collections.json")).object();
     const int saved = read(root.filePath("Config/library.json")).object()["sort"].toInt();
     if (saved >= 0 && saved <= 2) order = saved;
     db.setDatabaseName(root.filePath("Data/library.db"));
@@ -294,7 +295,60 @@ void Catalog::setSortOrder(int value) {
     refresh();
 }
 
-void Catalog::filter(QString text, QString platform, int tab) {
+QVariantList Catalog::collections(const QString& game) const {
+    QVariantList rows;
+    for (auto it = groups.begin(); it != groups.end(); ++it) {
+        const auto ids = it.value().toArray();
+        int count = 0;
+        for (const auto& id : ids) if (paths.contains(id.toString())) ++count;
+        rows.append(QVariantMap{{"name",it.key()},{"size",count},{"member",ids.contains(game)}});
+    }
+    return rows;
+}
+
+QString Catalog::editCollection(QString action, QString name, QString value) {
+    const auto path = root.filePath("Config/collections.json");
+    QLockFile lock(path + ".lock");
+    if (!lock.tryLock()) return "Collections are busy. Try again.";
+    const auto doc = read(path);
+    if (QFile::exists(path) && !doc.isObject()) return "Cannot read collections.json.";
+    if (doc.object() != groups) return "Collections changed on disk. Reopen ROMGarden.";
+    auto next = groups;
+    for (auto it = groups.begin(); it != groups.end(); ++it)
+        if (!it.value().isArray()) return "Invalid collection data.";
+    if (action != "create" && !groups.contains(name)) return "Collection unavailable.";
+    if (action == "create" || action == "rename") {
+        value = value.trimmed();
+        if (value.isEmpty() || value.size() > 40) return "Use a name of 1 to 40 characters.";
+        for (const auto& key : groups.keys())
+            if ((action == "create" || key != name) && folded(key) == folded(value))
+                return "That collection name is already in use.";
+        auto ids = action == "create" ? QJsonArray{} : next.take(name).toArray();
+        if (action == "create" && !name.isEmpty()) {
+            if (!paths.contains(name)) return "Game unavailable.";
+            ids.append(name);
+        }
+        next.insert(value,ids);
+    } else if (action == "toggle") {
+        if (!paths.contains(value)) return "Game unavailable.";
+        auto ids = groups.value(name).toArray();
+        if (!ids.contains(value)) ids.append(value);
+        else ids.removeAt(ids.toVariantList().indexOf(value));
+        next.insert(name,ids);
+    } else if (action == "delete") {
+        next.remove(name);
+    } else return "Unknown collection action.";
+
+    QSaveFile file(path);
+    const auto bytes = QJsonDocument(next).toJson(QJsonDocument::Compact);
+    if (bytes.size() > 1024*1024 || !file.open(QIODevice::WriteOnly) ||
+        file.write(bytes) != bytes.size() || !file.commit()) return "Cannot save collections.";
+    groups = next;
+    return {};
+}
+
+void Catalog::filter(QString text, QString platform, int tab, QString collection) {
+    selectedGroup = collection;
     queryText = folded(text.trimmed());
     system = platform;
     section = tab;
@@ -314,7 +368,11 @@ void Catalog::refresh() {
     q.addBindValue(section);
     q.addBindValue(order);
     q.addBindValue(order);
+    QSet<QString> members;
+    if (section == 2)
+        for (const auto& id : groups.value(selectedGroup).toArray()) members.insert(id.toString());
     if (q.exec()) while (q.next()) {
+        if (section == 2 && !members.contains(q.value(0).toString())) continue;
         auto art = q.value(3).toString();
         auto played = q.value(4).toLongLong();
         results.append(QVariantMap{{"id",q.value(0)}, {"title",q.value(1)}, {"platform",q.value(2)},
