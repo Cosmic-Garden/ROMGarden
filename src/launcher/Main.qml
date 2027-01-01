@@ -1537,7 +1537,10 @@ Rectangle {
             pending = ""
             note = ""
             actionIndex = 0
-            dataSet = actions.recycleBin()
+            showRows(actions.recycleBin())
+        }
+        function showRows(rows) {
+            dataSet = rows
             entries.currentIndex = entries.count ? 0 : -1
             visible = true
         }
@@ -1556,7 +1559,9 @@ Rectangle {
             }
             let operation = pending || "restore"
             let result = actions.changeBin(operation,entry.slot)
-            open()
+            pending = ""
+            actionIndex = 0
+            showRows(result ? actions.recycleBin() : actions.binRows())
             note = result || (operation === "restore" ? "Game restored" :
                               operation === "empty" ? "Listed games deleted" : "Game deleted")
         }

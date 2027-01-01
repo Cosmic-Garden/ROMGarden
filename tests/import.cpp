@@ -78,8 +78,15 @@ int main(int argc, char** argv) {
     copying = 0;
     CHECK(actions.run("remove",id,{}));
     CHECK(copying && !reentered && catalog.games().isEmpty() && catalog.path(id).isEmpty());
-    CHECK(catalog.contentHash(id).isEmpty() && actions.recycleBin()["rows"].toList().size()==1);
+    CHECK(catalog.contentHash(id).isEmpty());
+    copying = 0;
+    const auto rows = actions.recycleBin()["rows"].toList();
+    CHECK(copying && !reentered && rows.size()==1);
+    copying = 0;
+    CHECK(actions.changeBin("restore",rows.first().toMap()["slot"].toString()).isEmpty());
+    CHECK(copying && !reentered && actions.binRows()["rows"].toList().isEmpty());
+    CHECK(catalog.games().size()==1 && catalog.games().first().toMap()==row);
     catalog.filter({},{},0);
-    CHECK(catalog.games().size()==1);
+    CHECK(catalog.games().size()==2);
     return 0;
 }

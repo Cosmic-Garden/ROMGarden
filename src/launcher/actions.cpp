@@ -19,47 +19,6 @@
 #include <future>
 #include <memory>
 
-QVariantMap Actions::recycleBin() {
-    QVariantList rows;
-    qint64 total = 0;
-    int skipped = 0;
-    removed.clear();
-    try {
-        removed = library::scanRemoved(root,skipped);
-    } catch (const std::exception&) {
-        return {{"error","Cannot read Removed. Check the folder and permissions."}};
-    }
-    for (const auto& item : removed) {
-        total += item.bytes;
-        rows.append(QVariantMap{{"slot",item.slot},{"title",item.title},{"managed",!item.gameId.isEmpty()},
-                                {"size",QLocale().formattedDataSize(item.bytes)}});
-    }
-    return {{"rows",rows},{"size",QLocale().formattedDataSize(total)},{"skipped",skipped}};
-}
-
-QString Actions::changeBin(QString action, QString slot) {
-    if (busy) return "A library operation is in progress.";
-    QScopedValueRollback<bool> guard(busy,true);
-    try {
-        if (action == "empty") library::purgeRemoved(root,removed);
-        else {
-            auto item = std::find_if(removed.begin(),removed.end(),[&](const auto& r){ return r.slot == slot; });
-            if (item == removed.end()) return "Reopen the Recycle Bin and select a game.";
-            if (action == "restore") {
-                library::restoreRemoved(root,*item);
-                if (!catalog.rebuild()) return "Restored. Refresh the library to update the index.";
-            } else if (action == "delete") library::purgeRemoved(root,{*item});
-            else return "Unknown bin action.";
-        }
-        removed.clear();
-        return {};
-    } catch (const std::filesystem::filesystem_error&) {
-        return "Files unavailable. Check the Removed folder.";
-    } catch (const std::exception& error) {
-        return QString::fromUtf8(error.what());
-    }
-}
-
 namespace {
 // Keep the import modal like the surrounding prompts. Only the worker may
 // finish it, so Escape cannot abandon a partially published library entry.
@@ -120,6 +79,68 @@ QString summary(const library::Rom& rom) {
     return QString("%1   /   %2 bytes   /   SHA-256 %3...").arg(rom.platform)
         .arg(rom.source.isEmpty() ? rom.data.size() : rom.sourceSize).arg(rom.sha.left(12));
 }
+}
+
+QVariantMap Actions::recycleBin() {
+    if (busy) return {{"error","A library operation is in progress."}};
+    QScopedValueRollback<bool> guard(busy,true);
+    skipped = 0;
+    removed.clear();
+    try {
+        auto result = importStep("Checking Recycle Bin...", [folder=root] {
+            int count = 0;
+            auto items = library::scanRemoved(folder,count);
+            return std::make_pair(std::move(items),count);
+        });
+        removed = std::move(result.first);
+        skipped = result.second;
+    } catch (const std::exception&) {
+        return {{"error","Cannot read Removed. Check the folder and permissions."}};
+    }
+    return binRows();
+}
+
+QVariantMap Actions::binRows() const {
+    QVariantList rows;
+    qint64 total = 0;
+    for (const auto& item : removed) {
+        total += item.bytes;
+        rows.append(QVariantMap{{"slot",item.slot},{"title",item.title},{"managed",!item.gameId.isEmpty()},
+                                {"size",QLocale().formattedDataSize(item.bytes)}});
+    }
+    return {{"rows",rows},{"size",QLocale().formattedDataSize(total)},{"skipped",skipped}};
+}
+
+QString Actions::changeBin(QString action, QString slot) {
+    if (busy) return "A library operation is in progress.";
+    QScopedValueRollback<bool> guard(busy,true);
+    try {
+        if (action == "empty") {
+            importStep("Emptying Recycle Bin...", [folder=root,items=removed] {
+                library::purgeRemoved(folder,items);
+            });
+            removed.clear();
+        } else {
+            auto item = std::find_if(removed.begin(),removed.end(),[&](const auto& r){ return r.slot == slot; });
+            if (item == removed.end()) return "Reopen the Recycle Bin and select a game.";
+            if (action == "restore") {
+                importStep("Verifying and restoring game...", [folder=root,game=*item] {
+                    library::restoreRemoved(folder,game);
+                });
+                if (!catalog.addRestored(*item)) return "Restored. Refresh the library to update the index.";
+            } else if (action == "delete") {
+                importStep("Deleting game...", [folder=root,game=*item] {
+                    library::purgeRemoved(folder,{game});
+                });
+            } else return "Unknown bin action.";
+            removed.erase(item);
+        }
+        return {};
+    } catch (const std::filesystem::filesystem_error&) {
+        return "Files unavailable. Check the Removed folder.";
+    } catch (const std::exception& error) {
+        return QString::fromUtf8(error.what());
+    }
 }
 
 bool Actions::importOne(const QString& source, const QString& patch) {

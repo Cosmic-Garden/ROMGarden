@@ -290,23 +290,49 @@ bool Catalog::addImported(const library::Entry& entry) {
     const auto title = entry.meta["title"].toString();
     const auto file = entry.romPath();
     const auto cover = localFile(entry.dir,entry.meta["cover"].toString());
-    const QFileInfo active(entry.dataPath()+"/active.json");
+    return indexGame(id,title,file,cover,localFile(entry.dir,entry.meta["icon"].toString()),
+                     entry.dataPath(),entry.meta["sha256"].toString(),QFileInfo(entry.dir.absolutePath()));
+}
+
+bool Catalog::addRestored(const library::Removed& item) {
+    if (!item.gameId.isEmpty()) {
+        try {
+            return addImported(library::load(QDir(root.filePath("Library/"+item.name))));
+        } catch (const std::exception&) { return false; }
+    }
+    const QFileInfo file(root,item.name);
+    QString cover;
+    for (auto suffix : {".png", ".jpg", ".jpeg"}) {
+        cover = localFile(root,file.completeBaseName()+suffix);
+        if (!cover.isEmpty()) break;
+    }
+    return indexGame("file:"+item.name,file.completeBaseName(),file.absoluteFilePath(),cover,
+                     localFile(root,file.completeBaseName()+".icon.png"),root.filePath("Data/"+item.hash),
+                     item.hash,file);
+}
+
+bool Catalog::indexGame(const QString& id, const QString& title, const QString& file,
+                        const QString& cover, const QString& icon, const QString& data,
+                        const QString& hash, const QFileInfo& origin) {
+    const QFileInfo active(data+"/active.json");
     QSqlQuery q(db);
-    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,0,'Managed',1,?,?)");
+    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,?,?,1,?,?)");
     q.addBindValue(id);
     q.addBindValue(title);
     q.addBindValue(folded(title));
     q.addBindValue(library::is3ds(file) ? "3DS" : platform(QFileInfo(file)));
     q.addBindValue(cover.isEmpty() ? QString{} : root.relativeFilePath(cover));
-    const auto stats = playStats(entry.dataPath());
+    const auto stats = playStats(data);
     q.addBindValue(stats.last ? stats.last : (active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0));
-    q.addBindValue(QFileInfo(entry.dir.absolutePath()).birthTime().toMSecsSinceEpoch());
+    q.addBindValue(int(read(root.filePath("Config/favourites.json")).array().contains(id)));
+    q.addBindValue(id.startsWith("file:") ? QStringLiteral("Local file") : QStringLiteral("Managed"));
+    q.addBindValue(origin.birthTime().toMSecsSinceEpoch());
     q.addBindValue(stats.total / 60000);
     if (!q.exec()) return false;
-    dataPaths.insert(id,entry.dataPath());
+    dataPaths.insert(id,data);
     paths.insert(id,file);
-    hashes.insert(id,entry.meta["sha256"].toString());
-    icons.insert(id,localFile(entry.dir,entry.meta["icon"].toString()));
+    hashes.insert(id,hash);
+    icons.insert(id,icon);
     message = QString("%1 indexed").arg(paths.size());
     refresh();
     return true;
