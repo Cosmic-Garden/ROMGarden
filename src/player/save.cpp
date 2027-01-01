@@ -65,6 +65,39 @@ void validateSize(size_t size, size_t capacity) {
 }
 }
 
+namespace {
+fs::path slotPath(const fs::path& game, int id, bool deleted = false) {
+    if (id < 1 || id > 9) throw std::runtime_error("Invalid profile");
+    return game / (deleted ? "DeletedProfiles" : "Profiles") / (id == 1 ? "default" : std::to_string(id));
+}
+
+// Keep the short-lived directory lock outside the folder being moved. The
+// regular profile.lock continues to protect gameplay, including older Players.
+struct SlotGuard {
+    HANDLE handle;
+    SlotGuard(const fs::path& game, int id) {
+        const auto path = slotPath(game,id);
+        fs::create_directories(game);
+        for (const auto& p : {path.parent_path(),path,game/"DeletedProfiles",slotPath(game,id,true)}) {
+            const auto attributes = GetFileAttributesW(p.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                throw std::runtime_error("Cannot manage linked profiles.");
+        }
+        handle = CreateFileW((game/("profile-"+std::to_string(id)+".lock")).c_str(),
+            GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_FLAG_DELETE_ON_CLOSE,nullptr);
+        if (handle == INVALID_HANDLE_VALUE) throw std::runtime_error("Profile busy or unavailable.");
+    }
+    SlotGuard(const SlotGuard&) = delete;
+    ~SlotGuard() { CloseHandle(handle); }
+};
+
+void moveSlot(const fs::path& from,const fs::path& to) {
+    fs::create_directories(to.parent_path());
+    if (!MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_WRITE_THROUGH))
+        throw std::runtime_error("Profile busy or destination unavailable.");
+}
+}
+
 fs::path Save::gameFolder(const fs::path& root, std::span<char> rom) {
     return root / "Data" / hash(rom);
 }
@@ -81,7 +114,9 @@ int Save::selected(const fs::path& game) {
 Save::Save(const fs::path& game, int id, std::string coreVersion)
     : profile(id), game(game), version(std::move(coreVersion)) {
     if (id < 1 || id > 9) throw std::runtime_error("Invalid profile");
-    folder = game / "Profiles" / (id == 1 ? "default" : std::to_string(id));
+    SlotGuard guard(game,id);
+    if (deleted(id)) throw std::runtime_error("Restore this profile from Switch profile first.");
+    folder = slotPath(game,id);
     file = folder / "Saves" / "game.sav";
     fs::create_directories(file.parent_path());
     lock = CreateFileW((file.parent_path() / "profile.lock").c_str(), GENERIC_WRITE, 0,
@@ -139,7 +174,7 @@ void Save::saveCheats(const CheatGroups& groups) const {
 
 std::string Save::profileName(int id) const {
     if (id < 1 || id > 9) throw std::runtime_error("Invalid profile");
-    auto dir = game / "Profiles" / (id == 1 ? "default" : std::to_string(id));
+    auto dir = slotPath(game,id,deleted(id));
     auto path = dir / "profile.json";
     if (!fs::exists(path) && !fs::exists(dir / "Saves" / "game.sav")) return {};
     if (fs::exists(path)) {
@@ -148,6 +183,104 @@ std::string Save::profileName(int id) const {
             return meta["name"].get<std::string>().substr(0, 22);
     }
     return "Profile " + std::to_string(id);
+}
+
+bool Save::deleted(int id) const {
+    return fs::exists(slotPath(game,id,true));
+}
+
+void Save::duplicateTo(int id, size_t capacity) const {
+    SlotGuard guard(game,id);
+    const auto dest = slotPath(game,id);
+    if (id == profile || deleted(id) || fs::exists(dest))
+        throw std::runtime_error("Choose an unused profile.");
+    if (!fs::exists(file)) throw std::runtime_error("Save in-game before duplicating.");
+    const auto bytes = readBytes(file,8*1024*1024);
+    validateSize(bytes.size(),capacity);
+    const auto name = "Copy of " + profileName(profile).substr(0,14);
+    const auto stage = game / ("copy-" + std::to_string(id) + "-" + stamp());
+    if (!fs::create_directory(stage)) throw std::runtime_error("Cannot stage this copy.");
+    try {
+        atomicWrite(stage/"Saves"/"game.sav",bytes,false);
+        atomicWrite(stage/"profile.json",Json{{"id",id},{"name",name},{"rom",game.filename().string()}}.dump(2),false);
+        moveSlot(stage,dest);
+    } catch (...) {
+        std::error_code error;
+        fs::remove(stage/"Saves"/"game.sav",error);
+        fs::remove(stage/"profile.json",error);
+        fs::remove(stage/"Saves",error);
+        fs::remove(stage,error);
+        throw;
+    }
+}
+
+void Save::deleteProfile(int id) const {
+    if (id == profile) throw std::runtime_error("Switch profiles before deleting this one.");
+    SlotGuard guard(game,id);
+    const auto path = slotPath(game,id);
+    if (deleted(id) || profileName(id).empty()) throw std::runtime_error("Profile unavailable.");
+    if (fs::exists(path/"Saves"/"profile.lock")) throw std::runtime_error("Profile in use.");
+    // A second Player may have remembered this slot before closing.
+    if (selected(game) == id)
+        atomicWrite(game/"active.json",Json{{"profile",profile}}.dump(2));
+    moveSlot(path,slotPath(game,id,true));
+}
+
+// A different Player can restore and reuse a slot while this menu is open.
+// Confirm the directory identity shown in the picker before erasing anything.
+uint64_t Save::deletedIdentity(int id) const {
+    const auto path = slotPath(game,id,true);
+    HANDLE h = CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    BY_HANDLE_FILE_INFORMATION info{};
+    const bool ok = GetFileInformationByHandle(h,&info);
+    CloseHandle(h);
+    if (!ok || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return 0;
+    return (uint64_t(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+}
+
+void Save::purgeProfile(int id, uint64_t expected) const {
+    if (id == profile) throw std::runtime_error("Cannot erase the playing profile.");
+    SlotGuard guard(game,id);
+    const auto path = slotPath(game,id,true);
+    if (!expected || deletedIdentity(id) != expected || fs::exists(slotPath(game,id)))
+        throw std::runtime_error("Profile changed. Reopen the profile list.");
+    if (fs::exists(path/"Saves"/"profile.lock"))
+        throw std::runtime_error("Profile in use.");
+
+    // Refuse junctions, symlinks and read-only entries before removing any files.
+    std::vector<fs::path> entries;
+    for (const auto& entry : fs::recursive_directory_iterator(path)) {
+        const auto flags = GetFileAttributesW(entry.path().c_str());
+        if (flags == INVALID_FILE_ATTRIBUTES || (flags & FILE_ATTRIBUTE_REPARSE_POINT) ||
+            (!(flags & FILE_ATTRIBUTE_DIRECTORY) && (flags & FILE_ATTRIBUTE_READONLY)))
+            throw std::runtime_error("Cannot erase linked or protected files.");
+        entries.push_back(entry.path());
+    }
+    if (fs::exists(path/"profile.json")) {
+        const auto meta = Json::parse(readBytes(path/"profile.json",16384));
+        if (meta.at("id") != id || meta.at("rom") != game.filename().string())
+            throw std::runtime_error("Profile metadata does not match.");
+    } else if (!fs::exists(path/"Saves"/"game.sav")) {
+        throw std::runtime_error("Cannot identify this deleted profile.");
+    }
+    // Leave the identity file available for a retry if another file is busy.
+    const auto metadata = path/"profile.json";
+    for (auto it = entries.rbegin(); it != entries.rend(); ++it)
+        if (*it != metadata) fs::remove(*it);
+    fs::remove(metadata);
+    if (!fs::remove(path)) throw std::runtime_error("Profile could not be erased.");
+}
+
+void Save::restoreProfile(int id) const {
+    SlotGuard guard(game,id);
+    const auto dest = slotPath(game,id);
+    if (id == profile || fs::exists(dest) || !deleted(id))
+        throw std::runtime_error("Cannot restore over another profile.");
+    moveSlot(slotPath(game,id,true),dest);
 }
 
 void Save::renameProfile(int id, const std::string& name) const {
@@ -216,7 +349,7 @@ fs::path Save::statePath(int slot) const {
 uint64_t Save::playtime(int id) const {
     if (id < 1 || id > 9) return 0;
     try {
-        auto path = game / "Profiles" / (id == 1 ? "default" : std::to_string(id)) / "profile.json";
+        auto path = slotPath(game,id,deleted(id)) / "profile.json";
         if (!fs::exists(path)) return 0;
         auto meta = Json::parse(readBytes(path,16384));
         if (meta.at("id") == id && meta.at("rom") == game.filename().string() &&

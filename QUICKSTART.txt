@@ -19,6 +19,11 @@ or Back and Start together. Tap for settings or hold for one second to exit.
 To correct button labels, right-click the library tray icon > Controller layout.
 The Saves tab shows session and profile playtime. Highlight a state slot
 to preview its saved frame. Older states may have no preview.
+In Saves > Switch profile, highlight an empty slot and press keyboard D
+or DualSense Triangle to copy the current in-game save. Delete or Triangle
+on an inactive profile opens a deletion prompt. Select Deleted to restore.
+To free a deleted slot, press keyboard Delete or DualSense Triangle again
+and confirm Delete forever. This permanently erases all profile progress.
 Use Saves to export to a new .sav file or import a raw .sav or .srm for
 the same game. Import backs up any existing save and restarts the game.
 Save in the game before closing. Save states are separate snapshots and
