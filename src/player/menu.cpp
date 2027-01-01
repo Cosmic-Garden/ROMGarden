@@ -1017,6 +1017,22 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             prompt(300,262,cancelButton,"Esc","Cancel");
             return;
         }
+        auto profileButtons = [&](const char* label, bool destructive) {
+            constexpr int width = 200, gap = 16;
+            auto actionButton = [&](int x, SDL_GamepadButton button, const char* key, const char* title) {
+                r.fill({float(x),260,width,42});
+                const int iconWidth = gamepad ? 20 : int(std::string_view(key).size())*8+12;
+                const int left = x+(width-iconWidth-10-int(std::string_view(title).size())*8)/2;
+                if (gamepad) glyph(r,type,button,left,277);
+                else badge(r,left,277,key);
+                text(left+iconWidth+10,277,title);
+            };
+            if (destructive) r.color(100,37,49);
+            else r.color(35,67,60);
+            actionButton(32,acceptButton,"Enter",label);
+            r.color(37,49,66);
+            actionButton(32+width+gap,cancelButton,"Esc","Cancel");
+        };
         if (profilePrompt == SaveAction::PurgeProfile) {
             r.color(255,158,158);
             r.text(32,42,"PERMANENTLY DELETE PROFILE?");
@@ -1027,12 +1043,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             text(32,173,"save states, backups, cheats and playtime.");
             r.color(255,158,158);
             r.text(32,212,"This cannot be undone.");
-            r.color(100,37,49);
-            r.fill({32,260,232,42});
-            r.color(37,49,66);
-            r.fill({284,260,164,42});
-            prompt(46,277,acceptButton,"Enter","Delete forever");
-            prompt(300,277,cancelButton,"Esc","Cancel");
+            profileButtons("Delete forever",true);
             return;
         }
         if (profilePrompt != SaveAction::None) {
@@ -1049,12 +1060,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             text(32,194,copy ? "Copies only your last in-game save." :
                 "Includes saves, states, backups and cheats.");
             text(32,216,copy ? "Playtime starts at zero." : "Your current game stays open.");
-            r.color(remove ? 88 : 35,remove ? 40 : 67,remove ? 48 : 60);
-            r.fill({32,260,212,42});
-            r.color(37,49,66);
-            r.fill({284,260,164,42});
-            prompt(48,277,acceptButton,"Enter",copy ? "Duplicate" : remove ? "Delete" : "Restore");
-            prompt(300,277,cancelButton,"Esc","Cancel");
+            profileButtons(copy ? "Duplicate" : remove ? "Delete" : "Restore",remove);
             return;
         }
         if (confirmSwitch) {
