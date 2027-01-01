@@ -34,6 +34,7 @@ public:
     QString duplicate(const QString& title, const QString& hash, const QString& ignore = {}) const;
 signals:
     void changed();
+    void themeSaved(int index);
 private:
     QDir root;
     QHash<QString,QString> paths, hashes, icons, dataPaths;

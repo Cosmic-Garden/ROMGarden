@@ -716,6 +716,46 @@ Rectangle {
     }
     Rectangle { y: root.banner; width: parent.width; height: 1; color: root.colors.edge }
     Rectangle { y: root.banner+69; width: parent.width; height: 1; color: root.colors.edge }
+    component ActionIcon: Item {
+        id: glyph
+        required property string kind
+        required property color ink
+        width: 18; height: 18
+        readonly property var pixels: {
+            switch (kind) {
+            case "play": return [".#",".###",".#####",".#######",".########",".#######",".#####",".###",".#"]
+            case "history": return ["..#####",".#.....#","#...#...#","#...#...#","#...###.#","#.......#","#.......#",".#.....#","..#####"]
+            case "folder": case "show": return ["","####","#...#####","#.......#","#########","#.......#","#.......#","#########"]
+            case "update": return ["....#","...###","..#.#.#",".#..#..#","....#","....#","#.......#","#.......#","#########"]
+            case "import": return ["....#","....#",".#..#..#","..#.#.#","...###","....#","#.......#","#.......#","#########"]
+            case "patched": case "patch": return [".....###","....#...#","...#.#..#","..#...##",".#..#.#","#.#..#","#..##","#..#",".##"]
+            case "rollback": return ["","...#","..#",".#######","..#.....#","...#....#","........#","...#####"]
+            case "rename": return ["......##",".....#.##","....#.#.#","...#...#","..#...#",".#...#",".##.#",".###","###..####"]
+            case "art": return ["#########","#.......#","#.#.....#","#.....#.#","#....#.##","#..##...#","#.#.....#","##......#","#########"]
+            case "star": return ["....#","...#.#","...#.#","###...###",".#.....#","..#...#","..#.#.#",".#.#.#.#",".##...##"]
+            case "cancel": return ["#.......#",".#.....#","..#...#","...#.#","....#","...#.#","..#...#",".#.....#","#.......#"]
+            default: return ["...###","#########",".#.....#",".#.#.#.#",".#.#.#.#",".#.#.#.#",".#.#.#.#",".#.....#","..#####"]
+            }
+        }
+        Repeater {
+            model: glyph.pixels
+            Item {
+                id: line
+                required property int index
+                required property string modelData
+                y: index*2
+                Repeater {
+                    model: line.modelData.length
+                    Rectangle {
+                        required property int index
+                        x: index*2; width: 2; height: 2
+                        visible: line.modelData[index] === "#"
+                        color: glyph.ink
+                    }
+                }
+            }
+        }
+    }
     component LibraryTab: Button {
         color: "transparent"
         Rectangle {
@@ -1203,7 +1243,7 @@ Rectangle {
     Rectangle {
         id: collectionsPanel
         objectName: "collectionsPanel"
-        anchors.fill: parent; z: 8; visible: false; color: "#bb080c14"
+        anchors.fill: parent; z: 8; visible: false; color: root.fade(0.78)
         property string stage: ""
         property string error: ""
         property var rows: []
@@ -1379,7 +1419,7 @@ Rectangle {
     Rectangle {
         id: bin
         objectName: "recycleBin"
-        anchors.fill: parent; z: 6; visible: false; color: "#bb080c14"
+        anchors.fill: parent; z: 6; visible: false; color: root.fade(0.78)
         property var dataSet: ({})
         property string note: ""
         property string pending: ""
@@ -1459,6 +1499,10 @@ Rectangle {
                     bin.entry && bin.entry.managed ? "The entire managed folder will be deleted, including all ROM versions, saves, states and backups. The original import source stays in place." :
                     "This ROM file will be deleted. Saves and states stay in Data.") + " This cannot be undone."
             }
+            Rectangle {
+                visible: !bin.pending; x: 24; y: 98; width: 612; height: parent.height-210
+                color: root.colors.background; radius: 8
+            }
             ListView {
                 id: entries
                 visible: !bin.pending
@@ -1489,6 +1533,9 @@ Rectangle {
                         required property int index
                         required property string modelData
                         caption: modelData; selected: bin.actionIndex === index
+                        color: selected ? (removal ? "#552833" : root.colors.selection) : root.colors.background
+                        removal: modelData === "Delete permanently" || modelData === "Empty bin"
+                        border.color: selected ? (removal ? root.colors.danger : root.mint) : root.colors.edge
                         onHovered: if (!bin.pending) bin.actionIndex = index
                         onClicked: bin.act(index)
                     }
@@ -1499,49 +1546,124 @@ Rectangle {
     Rectangle {
         z: 5
         visible: !collectionsPanel.visible && (root.importing || (root.details && !!root.game))
-        anchors.fill: parent; color: "#bb080c14"
+        anchors.fill: parent; color: root.fade(0.78)
         MouseArea { anchors.fill: parent; onClicked: { if (root.history) root.history = null; else if (root.artwork) artPanel.back(); else root.dismiss() } }
         Rectangle {
+            id: gameSheet
             visible: !root.artwork && !root.history
-            readonly property int step: Math.min(42, Math.floor((root.height-208)/root.commands.length))
-            readonly property int rowHeight: Math.min(36, step-1)
-            anchors.centerIn: parent; width: 520; height: (root.removing ? 156 : 194) + step*root.commands.length
-            radius: 14; color: root.colors.panel; border.color: root.colors.edge
+            readonly property bool split: !root.importing && !root.removing
+            readonly property int step: split ? Math.min(44, Math.floor((root.height-132)/root.commands.length)) : 46
+            readonly property int actionX: split ? 320 : 24
+            readonly property int actionWidth: width-actionX-24
+            anchors.centerIn: parent
+            width: split ? 720 : 526
+            height: split ? Math.max(418, 98 + step*root.commands.length) : root.removing ? 244 : 340
+            radius: 16; color: root.colors.panel; border.color: root.colors.edge
             MouseArea { anchors.fill: parent }
-            Label {
-                x: 28; y: 20; color: root.mint
-                text: root.removing ? "REMOVE FROM LIBRARY?" : root.importing ? "ROMGARDEN   /   LIBRARY" : root.game ? root.game.platform + "   /   " + root.game.source + "   /   " + root.playTime(root.game.minutes) + " played" : ""
+            Rectangle {
+                visible: gameSheet.split
+                x: 1; y: 1; width: 294; height: parent.height-2; radius: 15
+                color: root.colors.background
+                Rectangle {
+                    id: jacket
+                    x: 23; y: 24; width: 248; height: Math.min(254,parent.height-190)
+                    radius: 10; color: root.colors.panel
+                    Image {
+                        anchors.fill: parent; visible: sheetCover.status !== Image.Ready
+                        source: "qrc:/garden.png"; sourceClipRect: Qt.rect(1,510,764,512)
+                        opacity: root.themeIndex ? 0.32 : 0.65
+                    }
+                    Sprout { anchors.centerIn: parent; width: 88; height: 88; visible: sheetCover.status !== Image.Ready }
+                    Image {
+                        id: sheetCover
+                        anchors.fill: parent; fillMode: Image.PreserveAspectFit
+                        source: gameSheet.visible && gameSheet.split && root.game ? root.game.cover : ""
+                        sourceSize: Qt.size(512,512); cache: false
+                    }
+                }
+                Label {
+                    x: 24; y: jacket.height+42; width: 246; color: root.mint
+                    text: root.game ? root.game.platform + "    /    " + root.game.source : ""
+                }
+                Label {
+                    x: 24; y: jacket.height+68; width: 246
+                    wrapMode: Text.Wrap; maximumLineCount: 2; font.pixelSize: 22; font.weight: Font.DemiBold
+                    text: root.game ? root.game.title : ""
+                }
+                Label {
+                    x: 24; y: parent.height-53; color: root.colors.highlight
+                    text: root.game ? root.playTime(root.game.minutes)+" played" : ""
+                }
+                Label {
+                    x: 24; y: parent.height-31; color: root.game && !root.game.available ? root.colors.danger : root.quiet
+                    font.pixelSize: 13
+                    text: !root.game ? "" : !root.game.available ? "ROM file missing" :
+                        root.game.played ? "Last played  " + root.game.played : "No recorded play date"
+                }
             }
             Label {
-                x: 28; y: 50; width: 464; font.pixelSize: 21; font.weight: Font.DemiBold
-                text: root.importing ? "Add a game" : root.game ? root.game.title : ""
+                visible: !gameSheet.split
+                x: 24; y: 19; width: parent.width-48; font.pixelSize: 21; font.weight: Font.DemiBold
+                color: root.removing ? root.colors.danger : root.colors.text
+                text: root.removing ? "Remove from library?" : "Add a game"
             }
             Label {
-                x: 28; y: 86; width: 464; color: root.quiet
-                text: root.removing ? (root.managed ? "Move the game folder, saves and backups to Removed." : "Move this ROM to Removed. Saves stay in Data.") :
-                      root.importing ? "Import a copy. Your original files stay where they are." :
-                      root.game && root.game.available ? "Play starts the game with your last selected profile." : "ROM file missing"
+                visible: !gameSheet.split
+                x: 24; y: 57; width: parent.width-48; color: root.quiet
+                wrapMode: Text.Wrap; maximumLineCount: 3
+                text: root.removing && root.game ? root.game.title + "\n" + (root.managed ?
+                    "The game, saves and backups will move to the Recycle Bin." :
+                    "The ROM will move to the Recycle Bin. Saves stay in Data.") :
+                    "Import a copy, apply a patch or scan a folder. Your original files stay where they are."
             }
             Column {
                 objectName: "menuRows"
-                x: 28; y: 124; spacing: parent.step - parent.rowHeight
+                x: gameSheet.actionX; y: gameSheet.split ? 22 : root.removing ? 126 : 116
+                spacing: 4
                 Repeater {
                     model: root.commands
                     Button {
+                        id: command
                         required property int index
                         required property var modelData
-                        width: 464; height: parent.parent.rowHeight; selected: root.choice === index
-                        removal: modelData[1] === "askRemove" || modelData[1] === "remove"
+                        readonly property string action: modelData[1]
+                        readonly property string title: action === "star" ? (root.game && root.game.starred ?
+                            "Remove favourite" : "Add favourite") : modelData[0]
+                        Accessible.name: title
+                        color: selected ? (removal ? "#552833" : root.colors.selection) : root.colors.panel
+                        width: gameSheet.actionWidth; height: gameSheet.step-4
+                        selected: root.choice === index
+                        removal: action === "askRemove" || action === "remove"
                         onHovered: root.choice = index
-                        caption: modelData[1] === "star" ? (root.game && root.game.starred ? "Remove favourite" : "Add favourite") : modelData[0]
-                        onClicked: root.perform(modelData[1])
+                        onClicked: root.perform(action)
+                        border.width: selected ? 1 : 0
+                        border.color: removal ? root.colors.danger : root.mint
+                        ActionIcon {
+                            anchors.verticalCenter: parent.verticalCenter; x: 14
+                            kind: command.action
+                            ink: command.removal ? root.colors.danger : kind === "star" ? root.colors.highlight :
+                                command.selected ? root.mint : root.colors.info
+                        }
+                        Label {
+                            x: 50; anchors.verticalCenter: parent.verticalCenter
+                            font.weight: command.selected ? Font.DemiBold : Font.Normal
+                            color: command.removal ? root.colors.danger : command.selected ? root.mint : root.colors.text
+                            text: command.title
+                        }
+                        Prompt {
+                            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                            visible: command.selected; keys: "Enter"; pad: "Cross"; action: ""
+                        }
                     }
                 }
             }
             Button {
-                x: 28; y: parent.height-54; width: 464; caption: "Close"
+                x: gameSheet.actionX; y: parent.height-58; width: gameSheet.actionWidth
                 visible: !root.removing
                 selected: root.choice === root.commands.length
+                border.color: selected ? root.mint : root.colors.edge
+                Accessible.name: "Close"
+                Prompt { anchors.centerIn: parent; keys: "Esc"; pad: "Circle"; action: "Close" }
                 onHovered: root.choice = root.commands.length
                 onClicked: root.back()
             }
@@ -1712,7 +1834,7 @@ Rectangle {
             }
             Rectangle {
                 visible: artPanel.stage > 0
-                anchors.fill: parent; radius: 14; color: "#ce080c14"
+                anchors.fill: parent; radius: 14; color: root.fade(0.88)
                 MouseArea { anchors.fill: parent; onClicked: artPanel.back() }
                 Rectangle {
                     width: 396; height: 118 + artPanel.choices.length*44; radius: 12

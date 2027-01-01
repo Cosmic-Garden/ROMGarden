@@ -116,7 +116,9 @@ bool Catalog::saveTheme(int index) {
     if (index < 0 || index >= int(themes::palettes.size())) return false;
     QSaveFile file(root.filePath("Config/theme.txt"));
     const QByteArray id(themes::palettes[index].id);
-    return file.open(QIODevice::WriteOnly) && file.write(id) == id.size() && file.commit();
+    if (!file.open(QIODevice::WriteOnly) || file.write(id) != id.size() || !file.commit()) return false;
+    emit themeSaved(index);
+    return true;
 }
 
 Catalog::~Catalog() {

@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QApplication>
+#include <QInputDialog>
 #include <QPainter>
 #include <QQmlContext>
 #include <QQuickView>
@@ -182,6 +183,28 @@ int main(int argc, char** argv) {
         }
     }
     Catalog catalog(smoke ? temp->path() : app.applicationDirPath());
+    // Qt widget prompts (rename, confirmation, import progress) share the
+    // saved palette. Native file dialogs retain the operating system style.
+    auto styleDialogs = [&](int index) {
+        const auto colors = catalog.themesList().at(index).toMap();
+        app.setStyleSheet(QStringLiteral(R"css(
+            QDialog { background: %1; color: %2; }
+            QDialog QLabel { color: %2; font: 10pt "Segoe UI"; }
+            QDialog QPushButton { background: %3; color: %2; border: 1px solid %4;
+                padding: 7px 14px; border-radius: 6px; min-width: 66px; }
+            QDialog QPushButton:hover, QDialog QPushButton:focus, QDialog QPushButton:default {
+                background: %5; border-color: %6; color: %6; }
+            QDialog QLineEdit, QDialog QComboBox, QDialog QAbstractItemView {
+                background: %3; color: %2; border: 1px solid %4; border-radius: 5px; padding: 5px;
+                selection-background-color: %5; selection-color: %6; }
+            QDialog QLineEdit:focus, QDialog QComboBox:focus { border-color: %6; }
+            QDialog QProgressBar { border: none; background: %3; max-height: 8px; }
+            QDialog QProgressBar::chunk { background: %6; }
+        )css").arg(colors["background"].toString(),colors["text"].toString(),colors["panel"].toString(),
+                   colors["edge"].toString(),colors["selection"].toString(),colors["accent"].toString()));
+    };
+    styleDialogs(catalog.themeIndex());
+    QObject::connect(&catalog,&Catalog::themeSaved,&app,styleDialogs);
     Actions actions(catalog, smoke ? temp->path() : app.applicationDirPath());
     LibraryView view;
     Sessions sessions(catalog,view,smoke ? temp->path() : app.applicationDirPath(),smoke);
@@ -349,7 +372,19 @@ int main(int argc, char** argv) {
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
-        if (preview) view.grabWindow().save("managed.png");
+        if (preview) {
+            view.grabWindow().save("managed.png");
+            view.resize(view.minimumSize());
+            QCoreApplication::processEvents();
+            view.grabWindow().save("managed-small.png");
+            view.resize(1100,710);
+            QCoreApplication::processEvents();
+            QInputDialog rename;
+            rename.setLabelText("Game title");
+            rename.setTextValue("Cloud Orchard");
+            rename.adjustSize();
+            rename.grab().save("rename-dialog.png");
+        }
         key(Qt::Key_Escape);
         key(Qt::Key_C);
         key(Qt::Key_Return); // New collection

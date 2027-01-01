@@ -36,6 +36,8 @@ ROMGarden detects the first connected SDL gamepad. To switch controllers, discon
 
 In the v1.2.9 preview, the five buttons above the library open Import (+), Screenshots, the Recycle Bin, Refresh and Library settings, from left to right. Hover over an icon for its shortcut. An underline identifies the current tab. Games without covers use the framed sprout.
 
+Select a game to see its cover, playtime and last played date beside the action menu. Choose Play history for individual sessions. Library prompts follow your theme, and file pickers use Windows settings.
+
 ### Themes
 
 Click the sliders at the top right or press **F1** in the library. With a controller, press Up from the first row of games and confirm. In a collection, press Up again from the folder controls.
