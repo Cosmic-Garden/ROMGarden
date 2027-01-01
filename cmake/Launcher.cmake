@@ -25,7 +25,7 @@ add_library(catalog STATIC src/launcher/library.cpp src/launcher/patch.cpp src/l
 set_target_properties(catalog PROPERTIES AUTOMOC ON)
 target_compile_features(catalog PUBLIC cxx_std_20)
 target_include_directories(catalog PUBLIC src/launcher)
-target_link_libraries(catalog PUBLIC Qt6::Sql Qt6::Gui PRIVATE liblzma)
+target_link_libraries(catalog PUBLIC Qt6::Sql Qt6::Gui PRIVATE liblzma bcrypt)
 add_executable(ROMGarden WIN32 src/launcher/main.cpp src/launcher/actions.cpp src/launcher/actions.hpp src/launcher/sessions.hpp)
 target_sources(ROMGarden PRIVATE assets/library.rc)
 target_include_directories(ROMGarden PRIVATE assets "${CMAKE_CURRENT_BINARY_DIR}")

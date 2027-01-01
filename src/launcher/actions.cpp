@@ -28,7 +28,7 @@ public:
 };
 
 template<class Work>
-auto importStep(const QString& message, Work work) {
+auto importStep(const QString& message, Work work, bool quick = false) {
     ImportProgress dialog;
     dialog.setWindowTitle("ROMGarden");
     dialog.setWindowFlag(Qt::WindowCloseButtonHint, false);
@@ -44,8 +44,11 @@ auto importStep(const QString& message, Work work) {
     std::unique_ptr<QThread> worker(QThread::create(std::move(task)));
     QObject::connect(worker.get(), &QThread::finished, &dialog, &QDialog::accept, Qt::QueuedConnection);
     worker->start();
-    dialog.exec();
-    worker->wait();
+    // Give metadata-only operations one frame to finish without flashing a modal.
+    if (!quick || !worker->wait(16)) {
+        dialog.exec();
+        worker->wait();
+    }
     return result.get();
 }
 
@@ -91,7 +94,7 @@ QVariantMap Actions::recycleBin() {
             int count = 0;
             auto items = library::scanRemoved(folder,count);
             return std::make_pair(std::move(items),count);
-        });
+        },true);
         removed = std::move(result.first);
         skipped = result.second;
     } catch (const std::exception&) {

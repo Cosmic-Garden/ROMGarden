@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <algorithm>
+#include <bcrypt.h>
 #include <filesystem>
 
 namespace library {
@@ -73,7 +74,31 @@ QString fileHash(const QString& path) {
     plain(path);
     QFile f(path);
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    check(f.open(QIODevice::ReadOnly) && hash.addData(&f) && f.error() == QFile::NoError);
+    check(f.open(QIODevice::ReadOnly));
+    // Stream large cartridges through Windows' accelerated SHA-256 provider.
+    if (f.size() >= 8*1024*1024) {
+        struct Hasher {
+            BCRYPT_ALG_HANDLE provider{};
+            BCRYPT_HASH_HANDLE handle{};
+            ~Hasher() {
+                if (handle) BCryptDestroyHash(handle);
+                if (provider) BCryptCloseAlgorithmProvider(provider,0);
+            }
+        } h;
+        check(BCryptOpenAlgorithmProvider(&h.provider,BCRYPT_SHA256_ALGORITHM,nullptr,0)>=0 &&
+              BCryptCreateHash(h.provider,&h.handle,nullptr,0,nullptr,0,0)>=0);
+        QByteArray block(1024*1024,Qt::Uninitialized);
+        for (;;) {
+            const auto count = f.read(block.data(),block.size());
+            check(count>=0 && f.error()==QFile::NoError);
+            if (!count) break;
+            check(BCryptHashData(h.handle,reinterpret_cast<PUCHAR>(block.data()),ULONG(count),0)>=0);
+        }
+        unsigned char digest[32];
+        check(BCryptFinishHash(h.handle,digest,sizeof(digest),0)>=0);
+        return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(digest),sizeof(digest)).toHex());
+    }
+    check(hash.addData(&f) && f.error() == QFile::NoError);
     return QString::fromLatin1(hash.result().toHex());
 }
 
@@ -275,7 +300,7 @@ QString moveRemoved(const QDir& root, const QString& id, const QString& file, co
 
 namespace {
 // v0.7.0 stored exactly one loose file or managed folder per UUID.
-Removed inspectSlot(const QDir& root, const QString& slot) {
+Removed inspectSlot(const QDir& root, const QString& slot, bool verifyContent = false) {
     check(validId(slot));
     const QDir bin(root.filePath("Removed"));
     plain(bin.absolutePath());
@@ -296,7 +321,11 @@ Removed inspectSlot(const QDir& root, const QString& slot) {
         result.gameId = game.meta["id"].toString();
         result.title = game.meta["title"].toString();
         result.hash = game.meta["sha256"].toString();
-        check(!result.title.isEmpty() && fileHash(game.romPath()) == result.hash);
+        // Listing only needs the manifest and file metadata. Verify the
+        // cartridge contents before any restore or permanent deletion.
+        check(!result.title.isEmpty() && QFileInfo(game.romPath()).isFile());
+        if (verifyContent) check(fileHash(game.romPath()) == result.hash,
+                                 "Removed ROM changed. Check the files in Removed.");
     } else {
         const QFileInfo rom(path);
         check(rom.isFile() && QStringList{"gb","gbc","gba","nds"}.contains(rom.suffix().toLower()));
@@ -323,7 +352,7 @@ Removed inspectSlot(const QDir& root, const QString& slot) {
 }
 
 void verifyRemoved(const QDir& root, const Removed& item) {
-    check(inspectSlot(root,item.slot) == item,"Removed files changed. Reopen the Recycle Bin.");
+    check(inspectSlot(root,item.slot,true) == item,"Removed files changed. Reopen the Recycle Bin.");
     if (!item.gameId.isEmpty()) {
         auto lock = root.filePath("Removed/"+item.slot+"/"+item.name+"/game.lock");
         if (QFileInfo::exists(lock)) GameLock busy(QFileInfo(lock).dir().filesystemAbsolutePath(),true);
@@ -371,7 +400,9 @@ void purgeRemoved(const QDir& root, const QList<Removed>& items) {
         check(!item.readOnly,"Selection contains read-only files. Nothing was deleted.");
     }
     for (const auto& item : items) {
-        verifyRemoved(root,item);
+        // A single selection was just verified. Recheck batches because
+        // earlier deletions may have taken time.
+        if (items.size()>1) verifyRemoved(root,item);
         const QDir slot(root.filePath("Removed/"+item.slot));
         const auto top = storagePath(slot.filePath(item.name).toStdWString());
         // Hold the same exclusive lock as a ROM update until the active ROM

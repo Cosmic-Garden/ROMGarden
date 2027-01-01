@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
     CHECK(catalog.contentHash(id).isEmpty());
     copying = 0;
     const auto rows = actions.recycleBin()["rows"].toList();
-    CHECK(copying && !reentered && rows.size()==1);
+    CHECK(!reentered && rows.size()==1);
     copying = 0;
     CHECK(actions.changeBin("restore",rows.first().toMap()["slot"].toString()).isEmpty());
     CHECK(copying && !reentered && actions.binRows()["rows"].toList().isEmpty());

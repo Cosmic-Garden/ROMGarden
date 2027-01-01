@@ -223,6 +223,15 @@ void versions() {
     auto archived = load(QDir(moved));
     CHECK(archived.meta == redo.meta);
     CHECK(get(archived.dataPath()+save) == beforeMove);
+    // Listing uses metadata. Neither restore nor deletion may trust it alone.
+    const auto originalRom = get(archived.romPath());
+    put(archived.romPath(),QByteArray(originalRom.size(),'!'));
+    int badSlots = 0;
+    auto altered = scanRemoved(root,badSlots);
+    CHECK(altered.size()==1 && !badSlots);
+    fails([&]{ restoreRemoved(root,altered.first()); });
+    fails([&]{ purgeRemoved(root,altered); });
+    put(archived.romPath(),originalRom);
     int skipped = 0;
     auto bin = scanRemoved(root,skipped);
     CHECK(bin.size() == 1 && bin.first().bytes >= beforeMove.size() && !skipped);

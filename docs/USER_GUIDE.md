@@ -107,7 +107,7 @@ The bin lists removed games, including entries from v0.7.0. It shows each game's
 
 - **Restore** returns the entry to its original path and refreshes the library. A conflicting filename or managed game ID blocks restoration. Shortcuts need their original paths to work.
 - **Delete permanently** erases one selected entry. For a loose ROM, shared progress stays in Data. For a managed game, all versions, artwork, saves, states and backups in its folder are deleted. Its external import source stays untouched.
-- **Empty bin** deletes all listed entries. Unverified items are excluded from the list and total. Inspect those separately in Removed.
+- **Empty bin** deletes all listed entries. Unreadable entries are excluded from the list and total. The list uses stored details for managed games. ROMGarden checks their contents before restoring or deleting them. If a check fails, inspect the files in Removed.
 
 Both deletion actions start with Cancel selected. Confirmed deletion bypasses the Windows Recycle Bin and cannot be undone. Nothing expires automatically. Close games first. If a filesystem error interrupts deletion, check Removed for remaining files.
 
