@@ -11,7 +11,7 @@ After configuring the build using the [Windows build guide](BUILDING.md), choose
 cmake --build build --config Release
 cmake --build build --config Release --target azahar_probe
 cpack --config build/CPackConfig.cmake -C Release -B build/portable-3ds
-powershell -NoProfile -File tests/azahar.ps1 -Number 021 -ArchiveDirectory build/portable-3ds
+powershell -NoProfile -File tests/azahar.ps1 -Number 022 -ArchiveDirectory build/portable-3ds
 ```
 
 The script verifies the pinned core download and runs a generated silent homebrew
@@ -19,7 +19,7 @@ loop for 30 frames twice, exiting fully between runs. It checks virtual controls
 focus loss, touch coordinates and reuse of the Azahar configuration path.
 With an archive directory it also verifies the portable ZIP and tests the library
 with a temporary game, including two launches, play history and Recycle Bin restore.
-This does not verify in-game saves. Replace 021 with an unused number when rebuilding.
+This does not verify in-game saves. Replace 022 with an unused number when rebuilding.
 
 ### Import through the preview library
 
@@ -45,7 +45,21 @@ patching and mod folders are not supported in the 3DS preview.
 | ZL / ZR | Q / W | Left and right triggers |
 | Start / Select | Enter / Backspace | Start and Select equivalents |
 | Touch | Click the lower screen | Use the mouse |
-| Exit | Esc | Use the keyboard |
+| Settings and controls | F1 | Tap touchpad or press both centre buttons together |
+| Fast-forward | Space | Click left stick |
+| Exit confirmation | Esc | Hold the settings shortcut for two seconds |
+
+On DualSense, Cross is A, Circle is B, Triangle is X and Square is Y.
+Options is Start and Create is Select. The pause menu shows both sets of
+bindings. Use the arrow keys, D-pad or left stick to navigate, or click a row.
+Left and right adjust volume or fast-forward speed. Select Volume to mute.
+Display switches between a window and borderless fullscreen. Returning to
+play saves these preferences to Config/3ds.json. Gameplay pauses on focus loss.
+
+OpenGL 4.3 is preferred. If context creation fails, the preview falls back
+to software rendering, which can be much slower. The menu names the active
+renderer. For diagnosis, placing a file named software.txt next to the 3DS
+executable forces software rendering until the file is removed.
 
 ### First game test
 
@@ -54,6 +68,6 @@ patching and mod folders are not supported in the 3DS preview.
 3. Save in-game somewhere recognizable. Exit with Esc and reopen the same game from the same preview folder.
 4. Choose Continue and confirm the location. In the library, check Play history for both sessions.
 
-The preview uses software rendering. Audio, controls, game compatibility,
-save persistence and offline operation still need full playtesting. There is no
-3DS settings overlay, profile switching or save state UI yet.
+Audio quality, physical controls, sustained gameplay, save persistence and
+offline operation still need full playtesting. Profile switching, control
+remapping and save states are unavailable in the 3DS preview.

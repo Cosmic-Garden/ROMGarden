@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core.hpp"
 #include "settings.hpp"
+#include "azahar_menu.hpp"
+#include "azahar_gl.hpp"
 #include "save.hpp"
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -24,17 +26,22 @@ struct Probe final : Host {
     SDL_AudioStream* stream{};
     SDL_Gamepad* pad{};
     Settings bindings{true};
+    PreviewMenu menu{bindings};
+    bool focused{};
     std::string title = "ROMGarden 3DS preview";
     bool failed{};
+    PreviewGL gl;
     ~Probe() {
         if (pad) SDL_CloseGamepad(pad);
         if (stream) SDL_DestroyAudioStream(stream);
+        SDL_DestroyTexture(menu.panel);
+        gl.close();
         SDL_DestroyTexture(texture);
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
         SDL_Quit();
     }
-    void open(bool test, int rate) {
+    void open(bool test, bool software) {
         if (test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD) ||
             !SDL_CreateWindowAndRenderer(title.c_str(),600,720,
@@ -43,6 +50,15 @@ struct Probe final : Host {
             throw std::runtime_error(SDL_GetError());
         texture = SDL_CreateTexture(renderer,SDL_PIXELFORMAT_XRGB8888,SDL_TEXTUREACCESS_STREAMING,400,480);
         if (!texture) throw std::runtime_error(SDL_GetError());
+        if (!software && gl.open()) {
+            framebuffer = gl.target;
+            std::cout << "OpenGL " << glGetString(GL_RENDERER) << std::endl;
+        } else {
+            gl.close();
+            std::cout << "Software renderer" << std::endl;
+        }
+    }
+    void sound(int rate) {
         SDL_AudioSpec spec{SDL_AUDIO_S16,2,rate};
         stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,nullptr,nullptr);
         if (stream) {
@@ -53,7 +69,29 @@ struct Probe final : Host {
     bool poll() {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return false;
+            if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+                    event.window.windowID == SDL_GetWindowID(window))) menu.open(true);
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && event.window.windowID == SDL_GetWindowID(window)) {
+                if (stream) SDL_ClearAudioStream(stream);
+                menu.held = false;
+                menu.centre = {};
+            }
+            if (SDL_GetKeyboardFocus() == window) {
+                if (menu.active && (event.type == SDL_EVENT_MOUSE_MOTION ||
+                    (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT))) {
+                    if (SDL_ConvertEventToRenderCoordinates(renderer,&event)) {
+                        if (event.type == SDL_EVENT_MOUSE_MOTION) menu.pointer(event.motion.x,event.motion.y,false);
+                        else menu.pointer(event.button.x,event.button.y,true);
+                    }
+                }
+                if (event.type == SDL_EVENT_KEY_DOWN && (!event.key.repeat ||
+                    (menu.active && (event.key.scancode == SDL_SCANCODE_LEFT || event.key.scancode == SDL_SCANCODE_RIGHT)))) {
+                    menu.gamepad = false;
+                    menu.action(event.key.scancode);
+                }
+                if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && pad && event.gbutton.which == SDL_GetGamepadID(pad))
+                    menu.button(SDL_GamepadButton(event.gbutton.button));
+            }
             if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
                 pad = SDL_OpenGamepad(event.gdevice.which);
                 if (pad) bindings.useLayout(controls::detect(SDL_GetGamepadType(pad)));
@@ -61,9 +99,20 @@ struct Probe final : Host {
             if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad && event.gdevice.which == SDL_GetGamepadID(pad)) {
                 SDL_CloseGamepad(pad);
                 pad = nullptr;
+                if (!menu.active) menu.open();
             }
         }
-        return readInput(SDL_GetKeyboardFocus() == window);
+        focused = SDL_GetKeyboardFocus() == window;
+        menu.poll(pad,focused);
+        if (menu.quit) return false;
+        if (menu.suppressed) {
+            auto keys = SDL_GetKeyboardState(nullptr);
+            menu.suppressed = (SDL_GetMouseState(nullptr,nullptr) & SDL_BUTTON_LMASK) ||
+                keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_ESCAPE] ||
+                (pad && (SDL_GetGamepadButton(pad,controls::confirm(bindings.family)) ||
+                         SDL_GetGamepadButton(pad,controls::cancel(bindings.family))));
+        }
+        return readInput(focused && !menu.active && !menu.suppressed);
     }
     bool readInput(bool focused) {
         std::fill_n(pressed,DsCount,false);
@@ -72,9 +121,12 @@ struct Probe final : Host {
         penDown = false;
         if (!focused) return true;
         auto keys = SDL_GetKeyboardState(nullptr);
-        if (keys[SDL_SCANCODE_ESCAPE]) return false;
         for (int i=0;i<DsCount;++i)
             pressed[i] = keys[bindings.keys[i]] || (pad && SDL_GetGamepadButton(pad,bindings.buttons[i]));
+        if (pad && !menu.hasTouch) {
+            pressed[Start] = keys[bindings.keys[Start]] || (menu.centre.single & controls::CentreButtons::Start);
+            pressed[Select] = keys[bindings.keys[Select]] || (menu.centre.single & controls::CentreButtons::Back);
+        }
         auto axis = [&](SDL_GamepadAxis a, int negative, int positive) -> int16_t {
             if (positive != negative) return (positive-negative)*32767;
             int value = pad ? SDL_GetGamepadAxis(pad,a) : 0;
@@ -118,8 +170,10 @@ struct Probe final : Host {
         SDL_INIT_INTERFACE(&desc);
         desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
         desc.name = "ROMGarden 3DS input test";
+        desc.vendor_id = 0x1209;
+        desc.product_id = 1;
         desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_TOUCHPAD; // Model a controller without a touchpad.
         const auto id = SDL_AttachVirtualJoystick(&desc);
         check(id != 0);
         pad = SDL_OpenGamepad(id);
@@ -139,19 +193,85 @@ struct Probe final : Host {
         }
         readInput(false);
         check(!pressed[A] && !pressed[B] && !circle[0] && !cStick[1] && !zl && !zr && !penDown);
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,true));
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,true));
+        SDL_UpdateJoysticks();
+        menu.centre.update(false,false,0);
+        menu.poll(pad,true);
+        check(menu.held);
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,false));
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,false));
+        SDL_UpdateJoysticks();
+        menu.poll(pad,true);
+        check(menu.active);
+        menu.action(SDL_SCANCODE_F1);
+        check(!menu.active);
         SDL_CloseGamepad(pad);
         pad = nullptr;
         check(SDL_DetachVirtualJoystick(id));
-        std::cout << "Virtual controls, focus loss and touch coordinates passed\n";
+        desc.name = "ROMGarden 3DS touchpad test";
+        desc.product_id = 2;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        auto touchId = SDL_AttachVirtualJoystick(&desc);
+        check(touchId != 0);
+        pad = SDL_OpenGamepad(touchId);
+        check(pad != nullptr);
+        joystick = SDL_GetGamepadJoystick(pad);
+        auto touchpad = [&](bool down) {
+            check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_TOUCHPAD,down));
+            SDL_UpdateJoysticks();
+            menu.poll(pad,true);
+        };
+        touchpad(true);
+        check(menu.hasTouch);
+        check(menu.held);
+        touchpad(false);
+        check(menu.active);
+        menu.action(SDL_SCANCODE_F1);
+        check(!menu.active);
+        menu.action(SDL_SCANCODE_F1);
+        check(menu.active && !menu.confirming && menu.draw());
+        menu.button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        menu.action(SDL_SCANCODE_LEFT);
+        check(bindings.volume == 45);
+        menu.action(SDL_SCANCODE_RIGHT);
+        menu.button(controls::cancel(bindings.family));
+        check(!menu.active && bindings.volume == 50);
+        menu.action(SDL_SCANCODE_ESCAPE);
+        check(menu.confirming && menu.row == 0 && menu.draw());
+        menu.action(SDL_SCANCODE_RETURN);
+        check(!menu.quit && menu.active && !menu.confirming);
+        menu.action(SDL_SCANCODE_F1);
+        menu.action(SDL_SCANCODE_SPACE);
+        check(!menu.active && menu.fast);
+        menu.action(SDL_SCANCODE_SPACE);
+        menu.hasTouch = false;
+        menu.open(true);
+        menu.pointer(280,260,true);
+        check(menu.quit && !menu.active);
+        menu.quit = false;
+        menu.suppressed = false;
+        SDL_CloseGamepad(pad);
+        pad = nullptr;
+        check(SDL_DetachVirtualJoystick(touchId));
+        std::cout << "Virtual controls, focus loss, menu, exit and touch coordinates passed\n";
     }
     void video(const void* data, unsigned w, unsigned h, size_t pitch) override {
         if (!texture || !data) return;
+        if (hardwareFrame) {
+            if (!framebuffer) { failed = true; return; }
+            data = gl.read();
+            pitch = 400*4;
+        }
         if (w != 400 || h != 480 || pitch < w*4 ||
             !SDL_UpdateTexture(texture,nullptr,data,int(pitch)) || !SDL_RenderClear(renderer) ||
-            !SDL_RenderTexture(renderer,texture,nullptr,nullptr) || !SDL_RenderPresent(renderer)) {
+            !SDL_RenderTextureRotated(renderer,texture,nullptr,nullptr,0,nullptr,
+                hardwareFrame ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE)) {
             failed = true;
             return;
         }
+        menu.hints();
+        if (!SDL_RenderPresent(renderer)) failed = true;
         width = w;
         height = h;
         ++frames;
@@ -164,7 +284,8 @@ struct Probe final : Host {
 };
 
 static int preview(int argc, wchar_t** argv) {
-    if (argc > 3 || (argc == 3 && std::wstring_view(argv[2]) != L"--smoke")) return 2;
+    const bool benchmark = argc == 3 && std::wstring_view(argv[2]) == L"--benchmark";
+    if (argc > 3 || (argc == 3 && !benchmark && std::wstring_view(argv[2]) != L"--smoke")) return 2;
     auto dir = fs::canonical(argv[0]).parent_path();
     const bool generated = argc == 2 && std::wstring_view(argv[1]) == L"--smoke";
     const bool test = generated || argc == 3;
@@ -228,22 +349,37 @@ static int preview(int argc, wchar_t** argv) {
     } else if (_wgetenv(L"ROMGARDEN_READY")) {
         throw std::runtime_error("Import a managed 3DS game first.");
     }
+    host.open(test,fs::exists(dir / "software.txt"));
     Core core(dir / "azahar_libretro.dll",host);
     std::cout << core.version() << std::endl;
     auto timing = core.load3ds(fixture);
     std::cout << timing.fps << " fps, " << timing.sampleRate << " Hz" << std::endl;
     if (timing.fps <= 0 || timing.sampleRate <= 0) return 5;
-    host.open(test,int(timing.sampleRate));
+    host.sound(int(timing.sampleRate));
+    host.menu.init(host.window,host.renderer,host.stream,host.framebuffer != 0,dir,test);
+    if (!test) {
+        host.menu.hintUntil = SDL_GetTicks()+5000;
+        SDL_RaiseWindow(host.window);
+    }
     if (test) host.checkInput();
     using namespace std::chrono;
     auto next = steady_clock::now();
     auto started = next;
     bool playing = false;
-    auto interval = nanoseconds(int64_t(1e9/timing.fps));
-    for (int i=0; !host.shutdown && !host.failed && (test ? i<30 : host.poll()); ++i) {
+    steady_clock::duration paused{};
+    const int target = benchmark ? 360 : 30;
+    for (int i=0; !host.shutdown && !host.failed && (test ? i<target : host.poll()); ++i) {
+        if (!test && (host.menu.active || !host.focused)) {
+            auto before = steady_clock::now();
+            if (host.menu.active && !host.menu.draw()) throw std::runtime_error(SDL_GetError());
+            SDL_Delay(16);
+            next = steady_clock::now();
+            if (playing) paused += next-before;
+            continue;
+        }
         core.run();
         if (!playing && host.frames && !host.failed) {
-            if (progress) progress->remember();
+            if (progress && !benchmark) progress->remember();
             started = steady_clock::now();
             playing = true;
             const auto key = _wgetenv(L"ROMGARDEN_READY");
@@ -254,14 +390,19 @@ static int preview(int argc, wchar_t** argv) {
                 }
             }
         }
+        const double factor = host.menu.fast ? host.bindings.speedSteps / 2.0 : 1.0;
+        auto interval = nanoseconds(int64_t(1e9/(timing.fps*factor)));
         next = std::max(next+interval,steady_clock::now());
-        std::this_thread::sleep_until(next);
+        if (!benchmark) std::this_thread::sleep_until(next);
+        if (benchmark && (i+1)%60 == 0)
+            std::cout << host.frames << " frames in " << duration<double>(steady_clock::now()-started).count()
+                      << " s" << std::endl;
     }
-    if (playing && progress)
-        progress->recordPlay(duration_cast<milliseconds>(steady_clock::now()-started).count());
+    if (playing && progress && !benchmark)
+        progress->recordPlay(duration_cast<milliseconds>(steady_clock::now()-started-paused).count());
     std::cout << host.frames << " frames " << host.width << "x" << host.height
               << ", " << host.samples << " stereo samples" << std::endl;
-    return !host.failed && host.frames >= (test ? 30u : 1u) ? 0 : 5;
+    return !host.failed && host.frames >= (test ? unsigned(target) : 1u) ? 0 : 5;
 }
 
 int wmain(int argc, wchar_t** argv) try {

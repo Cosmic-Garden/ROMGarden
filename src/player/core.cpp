@@ -2,6 +2,9 @@
 #define NOMINMAX
 #include <windows.h>
 #include <libretro.h>
+#ifdef ROMGARDEN_AZAHAR_PROBE
+#include <SDL3/SDL.h>
+#endif
 #include <stdexcept>
 #include <map>
 
@@ -34,6 +37,18 @@ void RETRO_CALLCONV quietLog(retro_log_level, const char*, ...) {}
 bool environment(unsigned cmd, void* data) {
 #ifdef ROMGARDEN_AZAHAR_PROBE
     switch (cmd) {
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        auto& cb = *static_cast<retro_hw_render_callback*>(data);
+        if (!output->framebuffer || cb.context_type != RETRO_HW_CONTEXT_OPENGL_CORE ||
+            !cb.context_reset || !cb.bottom_left_origin) return false;
+        cb.get_current_framebuffer = []() -> uintptr_t { return output->framebuffer; };
+        cb.get_proc_address = [](const char* name) -> retro_proc_address_t {
+            return reinterpret_cast<retro_proc_address_t>(SDL_GL_GetProcAddress(name));
+        };
+        output->resetGraphics = cb.context_reset;
+        output->destroyGraphics = cb.context_destroy;
+        return true;
+    }
     case RETRO_ENVIRONMENT_SHUTDOWN:
         output->shutdown = true;
         return true;
@@ -186,7 +201,7 @@ Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
     std::filesystem::create_directories(folder);
     auto name = folder.generic_u8string();
     systemDir.assign(name.begin(),name.end());
-    options = {{"citra_graphics_api","Software"},{"citra_input_type","none"},
+    options = {{"citra_graphics_api",host.framebuffer ? "OpenGL" : "Software"},{"citra_input_type","none"},
                {"citra_analog_function","c_stick"},
                {"citra_use_libretro_save_path","LibRetro Default"}};
 #endif
@@ -215,6 +230,9 @@ Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
     api->set_environment(environment);
     api->set_video_refresh([](const void* data, unsigned w, unsigned h, size_t pitch) {
         if (!data) return;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+        output->hardwareFrame = data == RETRO_HW_FRAME_BUFFER_VALID;
+#endif
         if (!output->ds) return output->video(data,w,h,pitch);
         if (w != 256 || h != 384 || pitch < w*4) return;
         static uint16_t frame[256*384];
@@ -243,7 +261,8 @@ Timing Core::load3ds(const std::filesystem::path& path) {
     auto file = path.generic_u8string();
     retro_game_info game{reinterpret_cast<const char*>(file.c_str()),nullptr,0,nullptr};
     loaded = api->load_game(&game);
-    if (!loaded || format != RETRO_PIXEL_FORMAT_XRGB8888)
+    if (loaded && output->resetGraphics) output->resetGraphics();
+    if (!loaded || (!output->resetGraphics && format != RETRO_PIXEL_FORMAT_XRGB8888))
         throw std::runtime_error("Azahar could not start this game. Choose compatible .3dsx homebrew or a decrypted cartridge image.");
     retro_system_av_info info{};
     api->get_system_av_info(&info);
@@ -298,6 +317,9 @@ std::span<char> Core::saveRam() {
 }
 
 Core::~Core() {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    if (loaded && output->destroyGraphics) output->destroyGraphics();
+#endif
     if (loaded) api->unload_game();
     api->deinit();
     FreeLibrary(api->module);

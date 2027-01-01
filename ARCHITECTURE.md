@@ -163,8 +163,10 @@ From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Play
 | v1.3.0 | Evaluate offline Nintendo 3DS playback. The first local preview uses Azahar via Libretro. |
 
 The 3DS probe is excluded from normal builds and packaging. Its adapter passes
-a full path to the core and uses software XRGB8888 frames with the top screen
-above the centered bottom screen. Azahar writes a filesystem under a separate
+a full path to the core and requests OpenGL 4.3 with an isolated framebuffer.
+Software XRGB8888 remains available if the graphics context cannot be created.
+Both paths place the top screen above the centered bottom screen. The 3DS
+pause menu shares theme colours and controller symbols with the Player. Azahar writes a filesystem under a separate
 profile directory. Do not use the cartridge RAM save path for these files.
 The separate preview library imports managed 3DS copies only when the preview
 executable and core are installed together. Keep the deep Azahar filesystem

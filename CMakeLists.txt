@@ -66,11 +66,11 @@ install(FILES "${mgba_SOURCE_DIR}/src/platform/libretro/libretro.h" THIRD_PARTY.
 
 enable_testing()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/azahar.cpp")
-  add_executable(azahar_probe EXCLUDE_FROM_ALL tests/azahar.cpp src/player/core.cpp src/player/save.cpp)
+  add_executable(azahar_probe EXCLUDE_FROM_ALL tests/azahar.cpp src/player/core.cpp src/player/save.cpp src/player/settings.cpp)
   target_compile_features(azahar_probe PRIVATE cxx_std_20)
   target_compile_definitions(azahar_probe PRIVATE ROMGARDEN_AZAHAR_PROBE)
   target_include_directories(azahar_probe PRIVATE src/player "${json_SOURCE_DIR}/single_include" "${mgba_SOURCE_DIR}/src/platform/libretro" "${sdl_SOURCE_DIR}/include")
-  target_link_libraries(azahar_probe PRIVATE "${sdl_bin}/SDL3.lib" comdlg32 bcrypt)
+  target_link_libraries(azahar_probe PRIVATE "${sdl_bin}/SDL3.lib" comdlg32 bcrypt opengl32 gdiplus)
   add_custom_command(TARGET azahar_probe POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sdl_bin}/SDL3.dll" "$<TARGET_FILE_DIR:azahar_probe>")
 endif()
