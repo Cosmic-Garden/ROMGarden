@@ -130,6 +130,10 @@ struct Player : Host {
         }
     }
 
+    void overlayColor(themes::Color c) {
+        SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,255);
+    }
+
     void drawExitHold(Uint64 now) {
         if (!exitHeld || now < exitStart) return;
         const float progress = std::min(1.f,float(now-exitStart)/exitDuration);
@@ -137,9 +141,9 @@ struct Player : Host {
             SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD);
         const float span = touch ? 142.f : 118.f;
         SDL_FRect box{((ds ? screens().w : width)-span)/2,float(ds ? screens().h : height)-27,span,22};
-        SDL_SetRenderDrawColor(renderer,16,21,31,255);
+        overlayColor(ui::palette.background);
         SDL_RenderFillRect(renderer,&box);
-        SDL_SetRenderDrawColor(renderer,241,245,249,255);
+        overlayColor(ui::palette.text);
         if (touch) {
             const float x = box.x+25, y = box.y+5;
             SDL_FPoint outline[]{{x,y},{x+20,y},{x+18,y+12},{x+2,y+12},{x,y}};
@@ -151,8 +155,8 @@ struct Player : Host {
         SDL_RenderDebugText(renderer,box.x+(touch ? 50 : 25),box.y+7,"(Hold) Exit");
         for (int i=0; i<64; ++i) {
             const float angle = i * 6.2831853f/64;
-            if (i < progress*64) SDL_SetRenderDrawColor(renderer,133,224,178,255);
-            else SDL_SetRenderDrawColor(renderer,70,84,105,255);
+            if (i < progress*64) overlayColor(ui::palette.accent);
+            else overlayColor(ui::palette.edge);
             SDL_FRect dot{box.x+11+7*SDL_sinf(angle),box.y+10-7*SDL_cosf(angle),2,2};
             SDL_RenderFillRect(renderer,&dot);
         }
@@ -187,6 +191,7 @@ struct Player : Host {
 
     void open(const char* title, Timing timing, bool test) {
         testing = test;
+        ui::palette = themes::palettes[themes::load(config.parent_path())];
         settings = Settings::load(config, ds);
         if (ds && !screenConfig.empty()) settings.screens = DsDisplay::load(screenConfig);
         SDL_Rect usable{};
@@ -211,9 +216,9 @@ struct Player : Host {
         };
         const int steps = settings.speedSteps;
         SDL_FRect box{3,3,steps % 2 ? 26.f : 20.f,9};
-        SDL_SetRenderDrawColor(renderer,16,21,31,255);
+        overlayColor(ui::palette.background);
         SDL_RenderFillRect(renderer,&box);
-        SDL_SetRenderDrawColor(renderer,133,224,178,255);
+        overlayColor(ui::palette.accent);
         SDL_FRect dots[5*26];
         int count = 0;
         auto glyph = [&](int x, const Uint8 (&rows)[5], int width = 3) {
@@ -265,9 +270,9 @@ struct Player : Host {
         if (SDL_GetTicks() < notificationUntil) {
             const float span = float(notification.size()*8+12);
             SDL_FRect bar{(float(ds ? screens().w : width)-span)/2, float(ds ? screens().h : height)-20, span, 16};
-            SDL_SetRenderDrawColor(renderer, 20, 29, 39, 255);
+            overlayColor(ui::palette.panel);
             SDL_RenderFillRect(renderer, &bar);
-            SDL_SetRenderDrawColor(renderer, 235, 240, 245, 255);
+            overlayColor(ui::palette.highlight);
             SDL_RenderDebugText(renderer, bar.x + 6, bar.y + 4, notification.c_str());
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         }

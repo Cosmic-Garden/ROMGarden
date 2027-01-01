@@ -1,4 +1,10 @@
 #pragma once
+#include "../shared/themes.hpp"
+
+// The Player runs one game per process. Load the library choice at startup.
+namespace ui {
+inline themes::Palette palette = themes::palettes.front();
+}
 #include "settings.hpp"
 #include "save.hpp"
 #include <string>

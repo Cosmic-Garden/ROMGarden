@@ -1,4 +1,5 @@
 #pragma once
+#include "menu.hpp"
 #define NOMINMAX
 #include <windows.h>
 #include <gdiplus.h>
@@ -62,7 +63,7 @@ class Canvas {
     std::vector<Gdiplus::Rect> spans;
     Gdiplus::Font fallback{Gdiplus::FontFamily::GenericSansSerif(), 11.f,
                            Gdiplus::FontStyleRegular, Gdiplus::UnitPixel};
-    Gdiplus::Color ink{255,245,255,244};
+    Gdiplus::Color ink{255,palette.text.r,palette.text.g,palette.text.b};
 public:
     Canvas(int width, int height, int pitch, void* pixels, float scale)
         : bitmap(width, height, pitch, PixelFormat32bppPARGB, static_cast<BYTE*>(pixels)),
@@ -73,7 +74,8 @@ public:
         graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
         clear();
     }
-    void clear() { graphics.Clear(Gdiplus::Color(255,2,34,35)); }
+    void clear() { graphics.Clear(Gdiplus::Color(255,palette.background.r,palette.background.g,palette.background.b)); }
+    void color(themes::Color c) { color(c.r,c.g,c.b); }
     void color(BYTE r, BYTE g, BYTE b) { ink = Gdiplus::Color(255,r,g,b); }
     void fill(SDL_FRect rect) {
         Gdiplus::SolidBrush brush(ink);

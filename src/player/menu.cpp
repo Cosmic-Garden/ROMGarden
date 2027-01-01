@@ -603,7 +603,7 @@ bool Menu::handle(SDL_Event e) {
 namespace {
 void badge(ui::Canvas& r, int x, int y, std::string label) {
     SDL_FRect box{float(x), float(y - 2), float(label.size() * 8 + 12), 12};
-    r.color(145, 245, 196);
+    r.color(ui::palette.accent);
     r.outline(box);
     r.text(float(x + 6), float(y), label);
 }
@@ -612,7 +612,7 @@ void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x,
     const auto family = controls::detect(type);
     const bool nintendo = family == controls::Layout::Nintendo;
     auto label = SDL_GetGamepadButtonLabelForType(type, button);
-    r.color(245, 255, 244);
+    r.color(ui::palette.text);
     auto line = [&](int a, int b, int c, int d) {
         r.line(float(x + a), float(y + b), float(x + c), float(y + d));
     };
@@ -636,10 +636,10 @@ void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x,
         auto arm = [&](SDL_GamepadButton direction, int dx, int dy) {
             SDL_FRect rect{float(x + 5 + dx * 4), float(y + 2 + dy * 4), 5, 5};
             if (button == direction) {
-                r.color(145, 245, 196);
+                r.color(ui::palette.accent);
                 r.fill(rect);
             } else {
-                r.color(100, 118, 141);
+                r.color(ui::palette.muted);
                 r.fill(rect);
             }
         };
@@ -648,7 +648,7 @@ void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x,
         arm(SDL_GAMEPAD_BUTTON_DPAD_LEFT, -1, 0);
         arm(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 1, 0);
         SDL_FRect center{float(x + 5), float(y + 2), 5, 5};
-        r.color(70, 84, 105);
+        r.color(ui::palette.edge);
         r.fill(center);
         return;
     }
@@ -726,13 +726,13 @@ bool StartupHint::draw(SDL_Renderer* r, const Settings& settings, SDL_Gamepad* p
             else badge(canvas, 8, 9, open);
             if (exit.empty()) glyph(canvas, type, static_cast<SDL_GamepadButton>(settings.exitPad), 8, 29);
             else badge(canvas, 8, 29, exit);
-            canvas.color(245, 255, 244);
+            canvas.color(ui::palette.text);
             canvas.text(float(label), 9, "Settings");
             canvas.text(float(label), 29, controller ? "(Hold) Exit" : "Exit");
             if (showSpeed) {
                 if (speed.empty()) glyph(canvas,type,static_cast<SDL_GamepadButton>(settings.speedPad),8,49);
                 else badge(canvas,8,49,speed);
-                canvas.color(245, 255, 244);
+                canvas.color(ui::palette.text);
                 canvas.text(float(label),49,"Fast-forward");
             }
         })) return false;
@@ -771,7 +771,7 @@ bool Menu::draw(SDL_Renderer* r, SDL_Gamepad* pad, SDL_Texture** cache) const {
     bool ok = ui::paint(panel, scale, [&](ui::Canvas& canvas) {
         paint(canvas, pad);
     });
-    if (!cache) ok = ok && SDL_SetRenderDrawColor(r,2, 34, 35,255) && SDL_RenderClear(r);
+    if (!cache) ok = ok && SDL_SetRenderDrawColor(r,ui::palette.background.r,ui::palette.background.g,ui::palette.background.b,255) && SDL_RenderClear(r);
     ok = ok && SDL_SetTextureBlendMode(panel, SDL_BLENDMODE_BLEND) &&
         SDL_SetTextureAlphaMod(panel, cache ? 244 : 255) &&
         SDL_RenderTexture(r, panel, nullptr, &dest) && SDL_RenderPresent(r);
@@ -786,8 +786,8 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
     const int rows = page ? int(draft.keys.size()) : optionCount(draft);
     const int resetRow = rows + (page ? 2 : 1);
     auto text = [&r](int x, int y, std::string line, bool mint = false) {
-        if (mint) r.color(145, 245, 196);
-        else r.color(245, 255, 244);
+        if (mint) r.color(ui::palette.accent);
+        else r.color(ui::palette.text);
         r.text(float(x), float(y), line);
     };
     if (cheats && !renaming) {
@@ -844,7 +844,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             int y = 62 + i * 28;
             if (i == speedRow) {
                 SDL_FRect bar{18.f,float(y-5),444.f,18.f};
-                r.color(24, 83, 66);
+                r.color(ui::palette.selection);
                 r.fill(bar);
                 text(24,y,">",true);
             }
@@ -878,13 +878,13 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         return;
     }
     // Frame the navigation and prompts without changing row hit areas.
-    r.color(12,48,45);
+    r.color(ui::palette.panel);
     r.fill({0,0,480,32});
     r.fill({0,304,480,40});
-    r.color(54,99,92);
+    r.color(ui::palette.edge);
     r.fill({0,31,480,1});
     r.fill({0,304,480,1});
-    r.color(145,245,196);
+    r.color(ui::palette.accent);
     r.fill({18,14,3,12});
     text(28, 16, "ROMGARDEN    /    PAUSED", true);
     text(392, 16, gamepad ? "Gamepad" : "Keyboard");
@@ -900,7 +900,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         int i = (position + 3) % 4; // Saves, Playback, Keyboard, Gamepad
         int width = int(SDL_strlen(pages[i])) * 8;
         if (page == i) {
-            r.color(22,68,59);
+            r.color(ui::palette.selection);
             r.fill({float(tabX-6),36,float(width+12),18});
         }
         text(tabX, 42, pages[i], page == i);
@@ -908,16 +908,18 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         tabX += width + 20;
     }
     if (page == 3) {
-        r.color(16,52,50);
+        r.color(ui::palette.panel);
         r.fill({18,63,444,23});
-        text(248,16,"Session " + sessionTime);
+        r.color(ui::palette.info);
+        r.text(248,16,"Session " + sessionTime);
         text(24, 72, "Playing   " + std::to_string(profile) + " / " + names[profile], true);
-        text(370,72,times[profile],true);
+        r.color(ui::palette.highlight);
+        r.text(370,72,times[profile]);
         for (int i = 0; i < int(std::size(saveRows)); ++i) {
             int y = 92 + i * 13;
             if (row == i) {
                 SDL_FRect bar{18.f, float(y - 3), 444.f, 13.f};
-                r.color(24, 83, 66);
+                r.color(ui::palette.selection);
                 r.fill(bar);
                 text(24, y, ">", true);
             }
@@ -929,7 +931,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         int y = 64 + i * (page ? (draft.isDS() ? 13 : 15) : draft.isDS() ? 12 : 14);
         if (row == i) {
             SDL_FRect bar{18.f, float(y - 4), 444.f, 16.f};
-            r.color(24, 83, 66);
+            r.color(ui::palette.selection);
             r.fill(bar);
             text(24, y, ">", true);
         }
@@ -963,20 +965,20 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         if (!page && i == 1) {
             float level = 120.f * draft.volume / 100.f;
             SDL_FRect track{280, float(y + 2), 120, 4};
-            r.color(62, 106, 98);
+            r.color(ui::palette.edge);
             r.fill(track);
             track.w = level;
-            if (draft.muted) r.color(145, 156, 171);
-            else r.color(145, 245, 196);
+            if (draft.muted) r.color(ui::palette.muted);
+            else r.color(ui::palette.accent);
             r.fill(track);
             SDL_FRect thumb{278 + level, float(y - 1), 4, 10};
-            r.color(245, 255, 244);
+            r.color(ui::palette.text);
             r.fill(thumb);
             text(448 - int(value.size()) * 8, y, value, row == i);
         } else text(280, y, value.substr(0, 22), row == i);
     }
     if (pending != SaveAction::None) {
-        r.color(2, 34, 35);
+        r.color(ui::palette.background);
         r.clear();
         auto prompt = [&](int x, int y, SDL_GamepadButton button, const char* key, const char* label) {
             if (gamepad) glyph(r,type,button,x,y);
@@ -986,9 +988,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         if (pending == SaveAction::ImportSave) {
             text(32,32,"SAVES  /  IMPORT",true);
             text(32,62,"Import save and restart?");
-            r.color(16,52,50);
+            r.color(ui::palette.panel);
             r.fill({32,88,416,66});
-            r.color(145, 245, 196);
+            r.color(ui::palette.accent);
             r.fill({32,88,3,66});
             text(48,103,"Profile " + std::to_string(profile) + "  /  " + names[profile],true);
             auto name = importPath.filename().u8string();
@@ -1001,11 +1003,11 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             text(48,128,std::string(name.begin(),name.end()));
             text(32,178,"Use a raw save from this game only.");
             text(32,201,"Your current save will be backed up first.");
-            r.color(255,207,135);
+            r.color(ui::palette.highlight);
             r.text(32,224,"Unsaved progress will be lost.");
-            r.color(24,83,66);
+            r.color(ui::palette.selection);
             r.fill({32,260,236,42});
-            r.color(22,60,56);
+            r.color(ui::palette.panel);
             r.fill({284,260,164,42});
             prompt(48,277,acceptButton,"Enter","Import and restart");
             prompt(300,277,cancelButton,"Esc","Cancel");
@@ -1043,20 +1045,20 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 text(left+iconWidth+10,277,title);
             };
             if (destructive) r.color(100,37,49);
-            else r.color(24,83,66);
+            else r.color(ui::palette.selection);
             actionButton(32,acceptButton,"Enter",label);
-            r.color(22,60,56);
+            r.color(ui::palette.panel);
             actionButton(32+width+gap,cancelButton,"Esc","Cancel");
         };
         if (profilePrompt == SaveAction::PurgeProfile) {
-            r.color(255,158,158);
+            r.color(ui::palette.danger);
             r.text(32,42,"PERMANENTLY DELETE PROFILE?");
             r.color(56,32,42);
             r.fill({32,76,416,50});
             text(46,97,"Profile " + std::to_string(target) + " / " + names[target]);
             text(32,152,"This permanently erases in-game saves,");
             text(32,173,"save states, backups, cheats and playtime.");
-            r.color(255,158,158);
+            r.color(ui::palette.danger);
             r.text(32,212,"This cannot be undone.");
             profileButtons("Delete forever",true);
             return;
@@ -1066,7 +1068,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             const bool remove = profilePrompt == SaveAction::DeleteProfile;
             text(32,42,"SAVES  /  PROFILES",true);
             text(32,82,copy ? "Duplicate current save?" : remove ? "Delete profile?" : "Restore profile?");
-            r.color(16,52,50);
+            r.color(ui::palette.panel);
             r.fill({32,108,416,62});
             text(46,121,copy ? "From " + std::to_string(profile) + " / " + names[profile] :
                 "Profile " + std::to_string(target) + " / " + names[target],true);
@@ -1097,7 +1099,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 int x = 44 + (i % 10) * 43, y = 100 + (i / 10) * 32;
                 if (i == character) {
                     SDL_FRect box{float(x - 12),float(y - 8),32,24};
-                    r.color(39, 71, 78);
+                    r.color(ui::palette.selection);
                     r.fill(box);
                 }
                 if (i == 36) text(x - 8,y,"SPC",i == character);
@@ -1140,7 +1142,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         const bool slots = !profiles && !restore;
         if (slots) {
             const auto& image = previews[slot];
-            r.color(16,52,50);
+            r.color(ui::palette.panel);
             r.fill({286,48,176,200});
             if (!image.pixels.empty())
                 r.preview(image.pixels,image.width,image.height,374,148);
@@ -1154,7 +1156,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             bool highlight = selected == i;
             if (highlight) {
                 SDL_FRect bar{18.f,float(y-5),slots ? 258.f : 444.f,18.f};
-                r.color(24, 83, 66);
+                r.color(ui::palette.selection);
                 r.fill(bar);
                 text(24,y,">",true);
             }
@@ -1163,7 +1165,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 text(80,y,names[i+1].empty() ? "New profile" : names[i+1],highlight);
                 text(275,y,times[i+1],highlight);
                 if (deletedProfiles[i+1]) {
-                    r.color(255,158,158);
+                    r.color(ui::palette.danger);
                     r.text(376,float(y),"Deleted");
                 } else if (profile == i+1) text(376,y,"Playing",true);
             } else if (restore) {
@@ -1186,7 +1188,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         return;
     }
     if (confirmExit || confirmRestart || confirmShortcut) {
-        r.color(2, 34, 35);
+        r.color(ui::palette.background);
         r.clear();
         text(48,122,confirmRestart ? "Restart this game?" :
             confirmShortcut ? "Create a desktop shortcut?" : "Exit game?",true);
@@ -1204,10 +1206,10 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         return;
     }
     if (notice.starts_with("State saved to ")) {
-        r.color(31,60,54);
+        r.color(ui::palette.selection);
         SDL_FRect banner{18,273,444,26};
         r.fill(banner);
-        r.color(145, 245, 196);
+        r.color(ui::palette.accent);
         SDL_FRect edge{18,273,3,26};
         r.fill(edge);
         text(28,282,notice.substr(0,53),true);

@@ -94,7 +94,7 @@ install(FILES CMakeLists.txt PLAYER-LICENSE.txt THIRD_PARTY.md DESTINATION Playe
 install(FILES licenses/GPL-3.0-only.txt DESTINATION PlayerSource/licenses)
 install(FILES assets/player.rc assets/player.ico assets/player_icon.py assets/version.rc.in
   DESTINATION PlayerSource/assets)
-install(FILES src/shared/controller.hpp src/shared/game_lock.hpp src/shared/save_size.hpp DESTINATION PlayerSource/src/shared)
+install(FILES src/shared/themes.hpp src/shared/controller.hpp src/shared/game_lock.hpp src/shared/save_size.hpp DESTINATION PlayerSource/src/shared)
 install(FILES tests/player.cpp tests/shortcut.cpp tests/storage.cpp tests/ds_fixture.hpp
   tests/smoke.ps1 DESTINATION PlayerSource/tests)
 install(FILES
