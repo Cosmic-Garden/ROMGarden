@@ -38,7 +38,7 @@ Open **ROMGarden.exe** in the extracted folder. Opening it again restores and fo
 
 **Sorting**
 
-Choose **All games** or **Favourites**, then open Sort with **T** on the keyboard or **R2** on DualSense. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
+Choose **All games**, **Favourites** or a collection, then open Sort with **T** on the keyboard or **R2** on DualSense. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
 
 | Library action | Keyboard | DualSense |
 | --- | --- | --- |
@@ -215,6 +215,14 @@ Settings apply on resume. GB, GBC and GBA share `Config/player.json`. Nintendo D
 ## Profiles, states and recovery
 
 From v1.2.3, total playtime across profiles appears at the top right of each cover in grid view and just left of the favourite star in list view. Under a minute shows as `0m` and 62 minutes as `1h 2m`. Open **Saves** to see the current session and profile totals. **Switch profile** shows the other totals. The timer counts real time during play, including fast-forward, and stops during pauses. Totals start with this update and display whole minutes. Earlier playtime cannot be reconstructed.
+
+### Collections
+
+Open a game card and choose **Collections**. Choose **New collection**, type a name on the keyboard and select **Save** to add the game immediately. Select an existing collection to add or remove the game. **Added** shows which collections include it.
+
+Open the **Collections** tab with the mouse, **C** on the keyboard or the controller shoulder buttons. Choose a collection and select **View games**, **Rename** or **Delete collection**. When viewing a collection, its name replaces the tab label. Search, platform and sort still apply. Deleting a collection leaves the games, favourites and saves intact.
+
+Keep `Config/collections.json` when moving your library. Managed games keep their membership through title changes. Loose ROMs use their filename, so changing the filename breaks the association.
 
 ### Play history
 
