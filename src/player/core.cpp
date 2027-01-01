@@ -301,7 +301,12 @@ std::string Core::version() const {
 
 std::vector<char> Core::snapshot() {
     auto size = api->serialize_size();
-    if (!size || size > 32 * 1024 * 1024) throw std::runtime_error("Unsupported state size");
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    constexpr size_t limit = 512u * 1024 * 1024;
+#else
+    constexpr size_t limit = 32u * 1024 * 1024;
+#endif
+    if (!size || size > limit) throw std::runtime_error("Unsupported state size");
     std::vector<char> bytes(size);
     if (!api->serialize(bytes.data(), size)) throw std::runtime_error("Could not capture state");
     return bytes;

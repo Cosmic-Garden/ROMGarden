@@ -14,6 +14,10 @@ struct DsDisplay {
 };
 
 struct PadBindings {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    // Indices into the controller's default buttons followed by both triggers.
+    std::array<int,DsCount+2> padMap{0,1,2,3,4,5,6,7,8,9,10,11,12,13};
+#endif
     int exitPad = SDL_GAMEPAD_BUTTON_TOUCHPAD;
     int speedPad = SDL_GAMEPAD_BUTTON_LEFT_STICK;
     SDL_GamepadButton shotPad = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
@@ -45,6 +49,12 @@ struct Settings : PadBindings {
         family = next;
     }
     DsDisplay screens;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    std::array<SDL_Scancode,10> extraKeys{SDL_SCANCODE_Q,SDL_SCANCODE_W,
+        SDL_SCANCODE_I,SDL_SCANCODE_K,SDL_SCANCODE_J,SDL_SCANCODE_L,
+        SDL_SCANCODE_T,SDL_SCANCODE_G,SDL_SCANCODE_F,SDL_SCANCODE_H};
+    SDL_Scancode& key3ds(int i) { return i < DsCount ? keys[i] : extraKeys[i-DsCount]; }
+#endif
     static constexpr int leftTrigger = -2, rightTrigger = -3;
     SDL_Scancode exitKey = SDL_SCANCODE_ESCAPE;
     SDL_Scancode speedKey = SDL_SCANCODE_SPACE;

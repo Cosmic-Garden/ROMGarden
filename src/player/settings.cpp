@@ -95,6 +95,30 @@ static Settings readSettings(const Json& j, bool ds) {
         std::ranges::find(s.buttons, s.shotPad) != s.buttons.end()) s.shotPad = SDL_GAMEPAD_BUTTON_INVALID;
     if (!j.contains("stickSpeedLayout") && s.speedPad == Settings::rightTrigger && s.leftStickFree())
         s.speedPad = SDL_GAMEPAD_BUTTON_LEFT_STICK;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    if (j.contains("screens3ds")) {
+        s.screens.layout = number(j,"screens3ds",0,3);
+        s.screens.swap = j.at("swap3ds").get<bool>();
+        auto& keys = j.at("extraKeys");
+        require(keys.is_array() && keys.size() == s.extraKeys.size());
+        for (size_t i=0;i<keys.size();++i) {
+            const int code = keys[i].get<int>();
+            require(code > 0 && code < SDL_SCANCODE_COUNT);
+            s.extraKeys[i] = SDL_Scancode(code);
+        }
+        std::set<SDL_Scancode> used{SDL_SCANCODE_F1,SDL_SCANCODE_ESCAPE,SDL_SCANCODE_SPACE};
+        for (int i=0;i<DsCount+10;++i)
+            require(*SDL_GetScancodeName(s.key3ds(i)) && used.insert(s.key3ds(i)).second);
+        const auto& order = j.at("padMap");
+        require(order.is_array() && order.size() == s.padMap.size());
+        std::set<int> seen;
+        for (size_t i=0;i<order.size();++i) {
+            const int value = order[i].get<int>();
+            require(value >= 0 && value < int(order.size()) && seen.insert(value).second);
+            s.padMap[i] = value;
+        }
+    }
+#endif
     return s;
 }
 
@@ -115,6 +139,9 @@ Settings Settings::load(const fs::path& file, bool ds) {
                 const auto& bindings = profiles.at(name);
                 for (auto key : {"gamepad","exitPad","speedPad","shotPad"})
                     j[key] = bindings.at(key);
+#ifdef ROMGARDEN_AZAHAR_PROBE
+                if (j.contains("screens3ds")) j["padMap"] = bindings.at("padMap");
+#endif
                 s.inactive.emplace(controls::Layout(i),readSettings(j,ds));
             }
         }
@@ -148,11 +175,20 @@ void Settings::save(const fs::path& file) const {
     j["keepPitch"] = keepPitch;
     j["speedIndicator"] = speedIndicator;
     j["controllerLayout"] = int(family);
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    j["screens3ds"] = screens.layout;
+    j["swap3ds"] = screens.swap;
+    j["padMap"] = padMap;
+    for (auto k : extraKeys) j["extraKeys"].push_back(int(k));
+#endif
     j["otherControllers"] = Json::object();
     for (const auto& [layout, pad] : inactive) {
         auto& profile = j["otherControllers"][controls::names[int(layout)]];
         for (size_t i = 0; i < pad.buttons.size(); ++i)
             profile["gamepad"][actions[i]] = int(pad.buttons[i]);
+#ifdef ROMGARDEN_AZAHAR_PROBE
+        profile["padMap"] = pad.padMap;
+#endif
         profile["exitPad"] = pad.exitPad;
         profile["speedPad"] = pad.speedPad;
         profile["shotPad"] = int(pad.shotPad);

@@ -11,7 +11,7 @@ After configuring the build using the [Windows build guide](BUILDING.md), choose
 cmake --build build --config Release
 cmake --build build --config Release --target azahar_probe
 cpack --config build/CPackConfig.cmake -C Release -B build/portable-3ds
-powershell -NoProfile -File tests/azahar.ps1 -Number 022 -ArchiveDirectory build/portable-3ds
+powershell -NoProfile -File tests/azahar.ps1 -Number 023 -ArchiveDirectory build/portable-3ds
 ```
 
 The script verifies the pinned core download and runs a generated silent homebrew
@@ -19,7 +19,7 @@ loop for 30 frames twice, exiting fully between runs. It checks virtual controls
 focus loss, touch coordinates and reuse of the Azahar configuration path.
 With an archive directory it also verifies the portable ZIP and tests the library
 with a temporary game, including two launches, play history and Recycle Bin restore.
-This does not verify in-game saves. Replace 022 with an unused number when rebuilding.
+This does not verify in-game saves. Replace 023 with an unused number when rebuilding.
 
 ### Import through the preview library
 
@@ -68,6 +68,13 @@ executable forces software rendering until the file is removed.
 3. Save in-game somewhere recognizable. Exit with Esc and reopen the same game from the same preview folder.
 4. Choose Continue and confirm the location. In the library, check Play history for both sessions.
 
-Audio quality, physical controls, sustained gameplay, save persistence and
-offline operation still need full playtesting. Profile switching, control
-remapping and save states are unavailable in the 3DS preview.
+### Customize the preview
+
+- **Layout** cycles through stacked, side by side, large + small and single screen. Use **Swap screens** or **Visible screen** to change which screen is prominent. Click the touch screen wherever it appears.
+- **Controls** lets you choose the keyboard or controller column with Left and Right. Select an action and press the new key, button or trigger. Assignments swap when already in use. Stick axes stay fixed. Esc cancels capture.
+- For imported games, open **Saves and profiles**. Choose Quick or a numbered slot with Left and Right, then confirm Save or Load. States depend on the core version. Keep regular in-game saves too.
+- **Switch profile** selects one of nine profiles with Left and Right. Confirm to restart the game. Save first. Continue uses the selected profile's in-game save. Load state restores a snapshot separately. **Rename current** uses keyboard text entry.
+
+Profile 1 keeps the existing Azahar folder. Profiles 2 through 9 have their own copies of the emulated storage under P2 through P9. Back up the entire game entry with the game closed. Profile duplication and deletion are unavailable here.
+
+Physical controller behavior, audible quality and disconnected operation still need verification.

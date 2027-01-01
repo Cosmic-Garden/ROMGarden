@@ -10,6 +10,7 @@
 #include <commdlg.h>
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -67,6 +68,7 @@ struct Probe final : Host {
         } else std::cerr << "Audio unavailable\n";
     }
     bool poll() {
+        bool wasActive=menu.active;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
@@ -77,6 +79,14 @@ struct Probe final : Host {
                 menu.centre = {};
             }
             if (SDL_GetKeyboardFocus() == window) {
+                if (event.type==SDL_EVENT_TEXT_INPUT) menu.inputText(event.text.text);
+                if (event.type==SDL_EVENT_MOUSE_WHEEL && menu.active && !menu.capture && !menu.renaming && !menu.confirming)
+                    menu.action(event.wheel.y>0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
+                if (event.type==SDL_EVENT_GAMEPAD_AXIS_MOTION && menu.capture==2 && pad &&
+                    event.gaxis.which==SDL_GetGamepadID(pad) && event.gaxis.value>20000) {
+                    if (event.gaxis.axis==SDL_GAMEPAD_AXIS_LEFT_TRIGGER) menu.bindPad(DsCount);
+                    if (event.gaxis.axis==SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) menu.bindPad(DsCount+1);
+                }
                 if (menu.active && (event.type == SDL_EVENT_MOUSE_MOTION ||
                     (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT))) {
                     if (SDL_ConvertEventToRenderCoordinates(renderer,&event)) {
@@ -104,6 +114,7 @@ struct Probe final : Host {
         }
         focused = SDL_GetKeyboardFocus() == window;
         menu.poll(pad,focused);
+        if (!wasActive && menu.active) cachePreview();
         if (menu.quit) return false;
         if (menu.suppressed) {
             auto keys = SDL_GetKeyboardState(nullptr);
@@ -121,23 +132,29 @@ struct Probe final : Host {
         penDown = false;
         if (!focused) return true;
         auto keys = SDL_GetKeyboardState(nullptr);
-        for (int i=0;i<DsCount;++i)
-            pressed[i] = keys[bindings.keys[i]] || (pad && SDL_GetGamepadButton(pad,bindings.buttons[i]));
-        if (pad && !menu.hasTouch) {
-            pressed[Start] = keys[bindings.keys[Start]] || (menu.centre.single & controls::CentreButtons::Start);
-            pressed[Select] = keys[bindings.keys[Select]] || (menu.centre.single & controls::CentreButtons::Back);
-        }
+        auto key = [&](int i) { return keys[bindings.key3ds(i)]; };
+        auto gameButton = [&](int i) {
+            if (key(i)) return true;
+            if (!pad) return false;
+            const int p=bindings.padMap[i];
+            if (p>=DsCount) return SDL_GetGamepadAxis(pad,p==DsCount ?
+                SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>16384;
+            if (!menu.hasTouch && (p==Start || p==Select))
+                return (menu.centre.single & (p==Start ? controls::CentreButtons::Start : controls::CentreButtons::Back))!=0;
+            return SDL_GetGamepadButton(pad,bindings.buttons[p]);
+        };
+        for (int i=0;i<DsCount;++i) pressed[i]=gameButton(i);
         auto axis = [&](SDL_GamepadAxis a, int negative, int positive) -> int16_t {
             if (positive != negative) return (positive-negative)*32767;
             int value = pad ? SDL_GetGamepadAxis(pad,a) : 0;
             return std::abs(value) > 6500 ? value : 0;
         };
-        circle[0] = axis(SDL_GAMEPAD_AXIS_LEFTX,keys[SDL_SCANCODE_J],keys[SDL_SCANCODE_L]);
-        circle[1] = axis(SDL_GAMEPAD_AXIS_LEFTY,keys[SDL_SCANCODE_I],keys[SDL_SCANCODE_K]);
-        cStick[0] = axis(SDL_GAMEPAD_AXIS_RIGHTX,keys[SDL_SCANCODE_F],keys[SDL_SCANCODE_H]);
-        cStick[1] = axis(SDL_GAMEPAD_AXIS_RIGHTY,keys[SDL_SCANCODE_T],keys[SDL_SCANCODE_G]);
-        zl = keys[SDL_SCANCODE_Q] || (pad && SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384);
-        zr = keys[SDL_SCANCODE_W] || (pad && SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384);
+        circle[0] = axis(SDL_GAMEPAD_AXIS_LEFTX,key(DsCount+4),key(DsCount+5));
+        circle[1] = axis(SDL_GAMEPAD_AXIS_LEFTY,key(DsCount+2),key(DsCount+3));
+        cStick[0] = axis(SDL_GAMEPAD_AXIS_RIGHTX,key(DsCount+8),key(DsCount+9));
+        cStick[1] = axis(SDL_GAMEPAD_AXIS_RIGHTY,key(DsCount+6),key(DsCount+7));
+        zl=gameButton(DsCount);
+        zr=gameButton(DsCount+1);
         float mx,my,x,y;
         bool click = (SDL_GetMouseState(&mx,&my) & SDL_BUTTON_LMASK) != 0;
         if (SDL_GetMouseFocus() == window && SDL_RenderCoordinatesFromWindow(renderer,mx,my,&x,&y))
@@ -146,7 +163,7 @@ struct Probe final : Host {
     }
     void touch(float x, float y, bool click) {
         penDown = false;
-        if (x >= 40 && x < 360 && y >= 240 && y < 480) {
+        if (menu.screens().map(x,y)) {
             // Azahar truncates to integer pixels. Aim at the centre of the
             // requested pixel so the first column and row stay inside the screen.
             penX = int16_t(((int(x)+0.5f)/200-1)*32767);
@@ -256,6 +273,93 @@ struct Probe final : Host {
         check(SDL_DetachVirtualJoystick(touchId));
         std::cout << "Virtual controls, focus loss, menu, exit and touch coordinates passed\n";
     }
+    void checkControls() {
+        auto check = [](bool pass) {
+            if (!pass) throw std::runtime_error("3DS layout or binding check failed");
+        };
+        for (int mode=0; mode<4; ++mode) for (bool swap : {false,true}) {
+            bindings.screens={mode,0,swap};
+            auto lower=menu.screens().lower;
+            touch(lower.x+lower.w/2,lower.y+lower.h/2,true);
+            check(penDown==bool(lower.w));
+            if (lower.w) check(std::abs(int(penX))<100 && penY>16380 && penY<16500);
+            touch(lower.x+lower.w,lower.y,true);
+            check(!penDown);
+        }
+        bindings.screens={};
+        menu.open();
+        menu.go(PreviewMenu::Controls,4);
+        menu.column=0;
+        menu.action(SDL_SCANCODE_RETURN);
+        menu.action(SDL_SCANCODE_X);
+        check(bindings.keys[A]==SDL_SCANCODE_X && bindings.keys[B]==SDL_SCANCODE_Z);
+        menu.action(SDL_SCANCODE_RIGHT);
+        menu.action(SDL_SCANCODE_RETURN);
+        menu.button(bindings.buttons[B]);
+        check(bindings.padMap[A]==B && bindings.padMap[B]==A && menu.draw());
+        menu.ask(PreviewMenu::Reset);
+        menu.answer(true);
+        menu.column=0;
+        menu.ask(PreviewMenu::Reset);
+        menu.answer(true);
+        check(bindings.keys[A]==SDL_SCANCODE_Z && bindings.padMap[A]==A);
+        menu.resume();
+    }
+    void checkProfiles(int step, const fs::path& root) {
+        auto check = [](bool ok,std::source_location loc=std::source_location::current()) {
+            if (!ok) throw std::runtime_error("3DS profile check failed at "+std::to_string(loc.line()));
+        };
+        menu.open();
+        cachePreview();
+        menu.go(PreviewMenu::Saves);
+        menu.action(SDL_SCANCODE_RIGHT);
+        check(menu.slot==1 && menu.save->profile==(step==1 ? 2 : 1));
+        if (step==0) {
+            bindings.screens={1,0,true};
+            menu.config=root/"settings.json";
+            menu.dirty=true;
+            menu.save->renameProfile(1,"Original");
+            menu.row=1;
+            menu.action(SDL_SCANCODE_RETURN);
+            check(menu.confirming && !menu.row);
+            menu.action(SDL_SCANCODE_RIGHT);
+            menu.action(SDL_SCANCODE_RETURN);
+            if (menu.thumbnail.pixels.empty()) std::cerr << menu.error << std::endl;
+            check(menu.thumbnail.pixels.size()==400*480 && menu.draw());
+        } else if (step==1) {
+            check(menu.stamp=="Empty" && menu.save->profileName(1)=="Original");
+            check(Settings::load(root/"settings.json",true).screens==DsDisplay{1,0,true});
+        } else {
+            check(menu.thumbnail.pixels.size()==400*480);
+            menu.row=2;
+            menu.action(SDL_SCANCODE_RETURN);
+            menu.action(SDL_SCANCODE_RIGHT);
+            menu.action(SDL_SCANCODE_RETURN);
+            check(menu.error=="Slot 1 loaded");
+            menu.resume();
+            return;
+        }
+        menu.row=3;
+        menu.action(step==0 ? SDL_SCANCODE_RIGHT : SDL_SCANCODE_LEFT);
+        menu.action(SDL_SCANCODE_RETURN);
+        check(menu.confirming && !menu.row);
+        menu.action(SDL_SCANCODE_RIGHT);
+        menu.action(SDL_SCANCODE_RETURN);
+        check(menu.restart==(step==0 ? 2 : 1));
+    }
+    std::vector<uint32_t> latest;
+    bool inverted{};
+    void cachePreview() {
+        auto& frame = menu.lastFrame;
+        if (latest.empty()) return;
+        frame.width=400;
+        frame.height=480;
+        frame.pixels.resize(400*480);
+        for (int y=0;y<480;++y) for(int x=0;x<400;++x) {
+            auto p=latest[(inverted ? 479-y : y)*400+x];
+            frame.pixels[y*400+x]=uint16_t(((p>>8)&0xf800)|((p>>5)&0x7e0)|((p>>3)&31));
+        }
+    }
     void video(const void* data, unsigned w, unsigned h, size_t pitch) override {
         if (!texture || !data) return;
         if (hardwareFrame) {
@@ -264,11 +368,16 @@ struct Probe final : Host {
             pitch = 400*4;
         }
         if (w != 400 || h != 480 || pitch < w*4 ||
-            !SDL_UpdateTexture(texture,nullptr,data,int(pitch)) || !SDL_RenderClear(renderer) ||
-            !SDL_RenderTextureRotated(renderer,texture,nullptr,nullptr,0,nullptr,
-                hardwareFrame ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE)) {
+            !SDL_UpdateTexture(texture,nullptr,data,int(pitch)) ||
+            !menu.screens().present(renderer,texture,hardwareFrame)) {
             failed = true;
             return;
+        }
+        if (menu.save) {
+            inverted = hardwareFrame;
+            latest.resize(400*480);
+            for (unsigned y=0;y<480;++y)
+                std::memcpy(latest.data()+y*400,static_cast<const char*>(data)+y*pitch,1600);
         }
         menu.hints();
         if (!SDL_RenderPresent(renderer)) failed = true;
@@ -285,7 +394,8 @@ struct Probe final : Host {
 
 static int preview(int argc, wchar_t** argv) {
     const bool benchmark = argc == 3 && std::wstring_view(argv[2]) == L"--benchmark";
-    if (argc > 3 || (argc == 3 && !benchmark && std::wstring_view(argv[2]) != L"--smoke")) return 2;
+    const bool exercise = argc == 3 && std::wstring_view(argv[2]) == L"--check-profiles";
+    if (argc > 3 || (argc == 3 && !benchmark && !exercise && std::wstring_view(argv[2]) != L"--smoke")) return 2;
     auto dir = fs::canonical(argv[0]).parent_path();
     const bool generated = argc == 2 && std::wstring_view(argv[1]) == L"--smoke";
     const bool test = generated || argc == 3;
@@ -322,13 +432,27 @@ static int preview(int argc, wchar_t** argv) {
             _wcsicmp(ext.c_str(),L".3ds")) throw std::runtime_error("Choose .3dsx, .cci or .3ds content.");
     }
     const auto revision = fixture.parent_path();
-    const auto entry = revision.parent_path().parent_path();
+    auto entry = revision.parent_path().parent_path();
+    // Never exercise saves or profile changes in a real library.
+    if (exercise) {
+        entry = dir / ("check-"+std::to_string(GetCurrentProcessId()));
+        if (!fs::create_directory(entry)) throw std::runtime_error("Cannot create disposable profile folder");
+    }
     const bool managed = revision.parent_path().filename() == L"Game" &&
         fs::is_regular_file(entry / "game.json");
-    GameLock lock(managed ? entry : dir,true);
+    GameLock lock(managed || exercise ? entry : dir,true);
+    int step=0;
+    int requested = 0;
+    auto playSession = [&]() -> int {
     Probe host;
     std::optional<Save> progress;
-    if (managed) {
+    fs::path data;
+    int profile=1;
+    if (exercise) {
+        profile=requested ? requested : 1;
+        data=entry/"Data"/"test";
+        host.azaharRoot=profile==1 ? entry : entry/"P2";
+    } else if (managed) {
         const auto metadata = entry / "game.json";
         if (fs::file_size(metadata) > 1024*1024) throw std::runtime_error("Invalid game metadata.");
         const auto game = nlohmann::json::parse(std::ifstream(metadata));
@@ -337,21 +461,29 @@ static int preview(int argc, wchar_t** argv) {
             fs::u8path(game.at("revision").get<std::string>()) != revision.filename() ||
             fs::u8path(game.at("rom").get<std::string>()) != fixture.filename())
             throw std::runtime_error("Game changed. Refresh your library.");
-        const auto data = storagePath(revision / "Data" / hash);
+        data = storagePath(revision / "Data" / hash);
+        profile = requested ? requested : Save::selected(data);
         host.title = game.at("title").get<std::string>() + " - 3DS preview";
-        progress.emplace(data,1,"Azahar");
+        if (profile!=1) host.title += " - Profile "+std::to_string(profile);
         // Keep the deep NAND hierarchy close to the managed entry root.
         // The entire entry moves together on removal and restore.
-        host.azaharRoot = entry;
-        const auto attributes = GetFileAttributesW(storagePath(entry / "Azahar").c_str());
-        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
-            throw std::runtime_error("Unsupported linked Azahar folder.");
+        host.azaharRoot = profile==1 ? entry : entry / ("P"+std::to_string(profile));
+        for (const auto& path : {host.azaharRoot,host.azaharRoot / "Azahar"}) {
+            const auto attributes = GetFileAttributesW(storagePath(path).c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                throw std::runtime_error("Unsupported linked Azahar folder.");
+        }
     } else if (_wgetenv(L"ROMGARDEN_READY")) {
         throw std::runtime_error("Import a managed 3DS game first.");
     }
     host.open(test,fs::exists(dir / "software.txt"));
     Core core(dir / "azahar_libretro.dll",host);
     std::cout << core.version() << std::endl;
+    if (managed || exercise) {
+        progress.emplace(data,profile,core.version());
+        host.menu.save=&*progress;
+    }
+    host.menu.core=&core;
     auto timing = core.load3ds(fixture);
     std::cout << timing.fps << " fps, " << timing.sampleRate << " Hz" << std::endl;
     if (timing.fps <= 0 || timing.sampleRate <= 0) return 5;
@@ -361,13 +493,14 @@ static int preview(int argc, wchar_t** argv) {
         host.menu.hintUntil = SDL_GetTicks()+5000;
         SDL_RaiseWindow(host.window);
     }
-    if (test) host.checkInput();
+    if (test) { host.checkInput(); host.checkControls(); }
     using namespace std::chrono;
     auto next = steady_clock::now();
     auto started = next;
     bool playing = false;
     steady_clock::duration paused{};
-    const int target = benchmark ? 360 : 30;
+    std::vector<char> roundTrip;
+    const int target = benchmark ? 3600 : exercise ? 240 : 30;
     for (int i=0; !host.shutdown && !host.failed && (test ? i<target : host.poll()); ++i) {
         if (!test && (host.menu.active || !host.focused)) {
             auto before = steady_clock::now();
@@ -378,6 +511,18 @@ static int preview(int argc, wchar_t** argv) {
             continue;
         }
         core.run();
+        if (exercise && i==target-12) {
+            host.checkProfiles(step++,entry);
+            std::cout << "Profile check " << step << " passed" << std::endl;
+        }
+        if (benchmark && i==359) {
+            roundTrip = core.snapshot();
+            std::cout << "Snapshot bytes " << roundTrip.size() << std::endl;
+        }
+        if (benchmark && i==479) {
+            if (!core.loadState(roundTrip)) throw std::runtime_error("State reload failed");
+            std::cout << "State loaded" << std::endl;
+        }
         if (!playing && host.frames && !host.failed) {
             if (progress && !benchmark) progress->remember();
             started = steady_clock::now();
@@ -393,7 +538,7 @@ static int preview(int argc, wchar_t** argv) {
         const double factor = host.menu.fast ? host.bindings.speedSteps / 2.0 : 1.0;
         auto interval = nanoseconds(int64_t(1e9/(timing.fps*factor)));
         next = std::max(next+interval,steady_clock::now());
-        if (!benchmark) std::this_thread::sleep_until(next);
+        if (!benchmark && !exercise) std::this_thread::sleep_until(next);
         if (benchmark && (i+1)%60 == 0)
             std::cout << host.frames << " frames in " << duration<double>(steady_clock::now()-started).count()
                       << " s" << std::endl;
@@ -402,7 +547,18 @@ static int preview(int argc, wchar_t** argv) {
         progress->recordPlay(duration_cast<milliseconds>(steady_clock::now()-started-paused).count());
     std::cout << host.frames << " frames " << host.width << "x" << host.height
               << ", " << host.samples << " stereo samples" << std::endl;
+    requested=host.menu.restart;
     return !host.failed && host.frames >= (test ? unsigned(target) : 1u) ? 0 : 5;
+    };
+    // Tear down the core and its private filesystem before mounting another profile.
+    // Keep the entry locked and the process alive throughout the switch.
+    do {
+        int result=playSession();
+        if (result) return result;
+    } while (requested);
+    if (exercise && (step!=3 || Save::selected(entry/"Data"/"test")!=1 ||
+        !fs::exists(entry/"Azahar"/"nand") || !fs::exists(entry/"P2"/"Azahar"/"nand"))) return 6;
+    return 0;
 }
 
 int wmain(int argc, wchar_t** argv) try {

@@ -165,12 +165,15 @@ From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Play
 The 3DS probe is excluded from normal builds and packaging. Its adapter passes
 a full path to the core and requests OpenGL 4.3 with an isolated framebuffer.
 Software XRGB8888 remains available if the graphics context cannot be created.
-Both paths place the top screen above the centered bottom screen. The 3DS
+Both paths split the native stacked frame into stacked, side by side,
+large + small or single-screen layouts. Map touch to the displayed lower screen. The 3DS
 pause menu shares theme colours and controller symbols with the Player. Azahar writes a filesystem under a separate
 profile directory. Do not use the cartridge RAM save path for these files.
 The separate preview library imports managed 3DS copies only when the preview
-executable and core are installed together. Keep the deep Azahar filesystem
-at the entry root and session records in the default profile. Disable ROM
+executable and core are installed together. Keep the original Azahar storage at the entry root for profile 1 and use
+P2 through P9 for additional profiles. Restart the core under the same game
+lock on profile changes. Keep states, thumbnails and history per profile.
+The preview stores input assignments and screen preferences in Config/3ds.json. Disable ROM
 updates, rollback and patching for 3DS until recovery covers this storage.
 Before distribution, verify persistent saves, offline behavior, controller and
 touch input, audio, rendering performance and source redistribution. Evaluate
