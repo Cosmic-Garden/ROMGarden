@@ -38,7 +38,7 @@ Open **ROMGarden.exe** in the extracted folder. Opening it again restores and fo
 
 **Sorting**
 
-Choose **All games** or **Favourites**, then open Sort with **T** on the keyboard or **R2** on DualSense. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
+Choose **All games**, **Favourites** or a collection, then open Sort with **T** on the keyboard or **R2** on DualSense. **Recently played** is the default. It puts the latest play or addition first, including games you have yet to play. For additions, ROMGarden uses the creation date of the game folder or loose ROM file. Choose **Title A–Z** or **Title Z–A** for alphabetical order. Both views share the last choice, saved in `Config/library.json`.
 
 | Library action | Keyboard | DualSense |
 | --- | --- | --- |
@@ -215,6 +215,18 @@ Settings apply on resume. GB, GBC and GBA share `Config/player.json`. Nintendo D
 ## Profiles, states and recovery
 
 From v1.2.3, total playtime across profiles appears at the top right of each cover in grid view and just left of the favourite star in list view. Under a minute shows as `0m` and 62 minutes as `1h 2m`. Open **Saves** to see the current session and profile totals. **Switch profile** shows the other totals. The timer counts real time during play, including fast-forward, and stops during pauses. Totals start with this update and display whole minutes. Earlier playtime cannot be reconstructed.
+
+### Collections
+
+Click the folder button **Collections**, press **C** on the keyboard or use the controller shoulder buttons. Select a collection to open it directly. **New collection** opens an empty folder after you enter a name on the keyboard and save it.
+
+The search bar between **Collections** and the sort button filters All games, Favourites or the current folder. Click it or press **/** to type. Enter returns to the results. Click **×** to clear the search.
+
+Inside a collection, **Add or remove games** lists the whole library. Its own search field matches titles and platforms independently of the library search. Select a game to toggle its membership immediately. Choose **Done** to return. A game can belong to multiple collections. **Rename** and **Delete collection** apply to this folder only. Deleting a collection leaves games, favourites and saves intact.
+
+Press Up from the first row to reach the folder controls, then Left or Right to choose an action. Down returns to the games. Esc or the controller cancel button returns to the collection picker.
+
+Keep `Config/collections.json` when moving your library. Managed games keep their membership through title changes. Loose ROMs use their filename, so changing the filename breaks the association.
 
 ### Play history
 
