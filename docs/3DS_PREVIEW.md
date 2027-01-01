@@ -85,4 +85,7 @@ executable forces software rendering until the file is removed.
 
 Profile 1 keeps the existing Azahar folder. Profiles 2 through 9 have their own copies of the emulated storage under P2 through P9. Back up the entire game entry with the game closed. Profile duplication and deletion are unavailable here.
 
-Physical controller behavior, audible quality and disconnected operation still need verification.
+DualSense input, fast-forward audio, layout previews and in-game Continue
+passed local playtesting. The 3DS player ran with network access denied.
+The normal build still permits network calls. See the [offline and
+redistribution review](3DS_AUDIT.md) before considering distribution.
