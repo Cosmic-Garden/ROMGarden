@@ -33,7 +33,7 @@ qt_add_resources(ROMGarden icons PREFIX "/" FILES assets/library.ico)
 set_target_properties(ROMGarden PROPERTIES AUTOMOC ON)
 target_include_directories(ROMGarden PRIVATE "${sdl_SOURCE_DIR}/include")
 target_link_libraries(ROMGarden PRIVATE catalog Qt6::Quick Qt6::Widgets "${sdl_bin}/SDL3.lib")
-qt_add_resources(ROMGarden garden PREFIX "/" BASE assets FILES assets/garden.png)
+qt_add_resources(ROMGarden garden PREFIX "/" BASE assets FILES assets/garden.png assets/seasons.png)
 qt_add_resources(ROMGarden ui PREFIX "/" BASE src/launcher FILES src/launcher/Main.qml)
 add_custom_command(TARGET ROMGarden POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sdl_bin}/SDL3.dll" "$<TARGET_FILE_DIR:ROMGarden>")

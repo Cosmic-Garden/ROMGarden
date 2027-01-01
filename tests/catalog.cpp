@@ -32,6 +32,10 @@ int main(int argc, char** argv) {
     CHECK(write(stats+"/profile.json",QByteArray("{\"id\":1,\"playedMs\":125000,\"rom\":\"")+sha+"\"}"));
     {
         Catalog library(dir.path());
+        CHECK(library.themeIndex() == 0 && library.themesList().size() == 3);
+        CHECK(!library.saveTheme(3) && !library.saveTheme(-1));
+        CHECK(write("Config/theme.txt","invalid") && library.themeIndex() == 0);
+        CHECK(library.saveTheme(2));
         CHECK(library.games().size() == 2);
         CHECK(library.status().contains("3 skipped"));
         CHECK(root.remove("Library/D/game.json"));
@@ -97,6 +101,7 @@ int main(int argc, char** argv) {
     CHECK(root.rename("Library/A","Library/Renamed"));
     CHECK(write("Data/library.db","corrupt index"));
     Catalog restored(dir.path());
+    CHECK(restored.themeIndex() == 2);
     CHECK(restored.sortOrder() == 2);
     restored.filter("", "", 2,"RPG");
     CHECK(restored.games().size() == 2);

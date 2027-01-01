@@ -240,6 +240,22 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        auto themePanel = view.rootObject()->findChild<QQuickItem*>("themePanel");
+        if (!themePanel) { app.exit(18); return; }
+        key(Qt::Key_F1);
+        key(Qt::Key_Right);
+        ok &= themePanel->isVisible() && catalog.themeIndex() == 0 &&
+              view.rootObject()->property("themeIndex").toInt() == 1;
+        if (preview) view.grabWindow().save("themes.png");
+        key(Qt::Key_Escape);
+        ok &= !themePanel->isVisible() && view.rootObject()->property("themeIndex").toInt() == 0;
+        for (int index : {1,2,0}) {
+            key(Qt::Key_F1);
+            key(Qt::Key_Right);
+            key(Qt::Key_Return);
+            ok &= !themePanel->isVisible() && catalog.themeIndex() == index;
+            if (preview) view.grabWindow().save(QString("theme-%1.png").arg(index));
+        }
         auto formattedTime = [&](int minutes) {
             QVariant result;
             QMetaObject::invokeMethod(view.rootObject(),"playTime",Q_RETURN_ARG(QVariant,result),
@@ -535,6 +551,15 @@ int main(int argc, char** argv) {
             SDL_SetJoystickVirtualButton(joystick, button, false);
             sample();
         };
+        shoulderTap(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        ok &= view.rootObject()->property("settingsSelected").toBool();
+        shoulderTap(SDL_GAMEPAD_BUTTON_SOUTH);
+        ok &= themePanel->isVisible();
+        shoulderTap(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        ok &= view.rootObject()->property("themeIndex").toInt() == 2;
+        if (preview) view.grabWindow().save("theme-controller.png");
+        shoulderTap(SDL_GAMEPAD_BUTTON_EAST);
+        ok &= !themePanel->isVisible() && view.rootObject()->property("themeIndex").toInt() == 0;
         for (int section : {0,1}) {
             shoulderTap(section ? SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER : SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
             ok &= groupsPanel->isVisible();

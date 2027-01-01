@@ -15,6 +15,9 @@ public:
     ~Catalog() override;
     QVariantList games() const { return results; }
     QString status() const { return message; }
+    Q_INVOKABLE QVariantList themesList() const;
+    Q_INVOKABLE int themeIndex() const;
+    Q_INVOKABLE bool saveTheme(int index);
     Q_INVOKABLE int sortOrder() const { return order; }
     Q_INVOKABLE void setSortOrder(int value);
     Q_INVOKABLE void filter(QString text, QString platform, int section, QString collection = {});

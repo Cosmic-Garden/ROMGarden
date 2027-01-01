@@ -1,4 +1,5 @@
 #include "catalog.hpp"
+#include "../shared/themes.hpp"
 #include "library.hpp"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -85,6 +86,37 @@ Catalog::Catalog(const QString& path) : root(path),
     if (saved >= 0 && saved <= 2) order = saved;
     db.setDatabaseName(root.filePath("Data/library.db"));
     rebuild();
+}
+
+QVariantList Catalog::themesList() const {
+    QVariantList result;
+    auto hex = [](themes::Color c) {
+        return QString("#%1").arg((c.r << 16) | (c.g << 8) | c.b,6,16,QChar('0'));
+    };
+    for (auto& p : themes::palettes)
+        result.append(QVariantMap{{"name",QString::fromLatin1(p.name)},
+            {"background",hex(p.background)},
+            {"panel",hex(p.panel)},
+            {"selection",hex(p.selection)},
+            {"accent",hex(p.accent)},
+            {"highlight",hex(p.highlight)},
+            {"info",hex(p.info)},
+            {"text",hex(p.text)},
+            {"muted",hex(p.muted)},
+            {"danger",hex(p.danger)},
+            {"edge",hex(p.edge)}});
+    return result;
+}
+
+int Catalog::themeIndex() const {
+    return themes::load(root.filePath("Config").toStdWString());
+}
+
+bool Catalog::saveTheme(int index) {
+    if (index < 0 || index >= int(themes::palettes.size())) return false;
+    QSaveFile file(root.filePath("Config/theme.txt"));
+    const QByteArray id(themes::palettes[index].id);
+    return file.open(QIODevice::WriteOnly) && file.write(id) == id.size() && file.commit();
 }
 
 Catalog::~Catalog() {
