@@ -1,19 +1,19 @@
 # Nintendo 3DS setup and controls
 
-The v1.3.0 Windows x64 candidate includes a modified offline build of
+The v1.3.0 Windows x64 package includes a modified offline build of
 [Azahar 2127.1.1](https://github.com/azahar-emu/azahar/releases/tag/2127.1.1).
-Regular ROMGarden downloads still support GB, GBC, GBA and DS only.
+Versions through v1.2.9 support GB, GBC, GBA and DS only.
 Follow [the setup guide](3DS_SETUP.txt) before playing cartridge games. Keep your previous build and saves until you have tested the new version.
 
 ## Developer build
 
 Configure ROMGarden using the [Windows build guide](BUILDING.md).
-Use x64 Developer PowerShell with CMake, Git, Ninja, tar and dumpbin on PATH.
+Use x64 Developer PowerShell with CMake, Git, Ninja, Python 3.10+ and dumpbin on PATH.
 The following example uses a fresh short build path to avoid embedding a
 personal folder in compiler diagnostics. Choose an unused preview number.
 Download the [unified source](https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-unified-source-2127.1.1.tar.xz)
 to build/source.tar.xz. Preparation checks the SHA-256 before extraction.
-The build uses the vendored dependencies and needs no package installation.
+The build uses vendored dependencies and the Python standard library.
 
 ```powershell
 $repo = $PWD.Path

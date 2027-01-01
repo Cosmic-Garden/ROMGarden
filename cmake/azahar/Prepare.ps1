@@ -12,13 +12,8 @@ $inputs = @(
     'externals/(CMakeLists.txt|open_source_archives/CMakeLists.txt)$', 'externals/libretro-common/libretro-common/include/',
     'externals/(boost|cmake-modules|cryptopp|dds-ktx|dynarmic|faad2|fmt|getopt|glad|inih|json|lodepng|microprofile|microtar|nihstro|soundtouch|teakra|xbyak|xxHash|zstd)/'
 ) -join '|'
-$list = Join-Path $dir.Parent.FullName 'inputs.txt'
-Write-Host 'Listing verified archive'
-$files = @(& "$env:SystemRoot/System32/tar.exe" -tf $Archive) -match "^azahar-unified-source-2127\.1\.1/($inputs)" -notmatch '/zydis/subprojects$|/cli-tests/bin/(unzstd|zstdcat)$|/default_keys\.h$|\.(png|ico|pdf|jar|gz|dll|exe|lib|so|dylib|zip|bin|rom|3ds|cia|sav|pdb|mp3|wav|ogg)$|/\.git/'
-if ($LASTEXITCODE -or !$files.Count) { throw 'Cannot enumerate source.' }
-[IO.File]::WriteAllLines($list, [string[]]$files, [Text.UTF8Encoding]::new($false))
-Write-Host "Extracting $($files.Count) source files"
-& "$env:SystemRoot/System32/tar.exe" -xf $Archive -C $dir.FullName --strip-components 1 -T $list
+Write-Host 'Extracting selected files from verified archive'
+python "$PSScriptRoot/source.py" $Archive $dir.FullName "^azahar-unified-source-2127\.1\.1/($inputs)" '/zydis/subprojects$|/cli-tests/bin/(unzstd|zstdcat)$|/default_keys\.h$|\.(png|ico|pdf|jar|gz|dll|exe|lib|so|dylib|zip|bin|rom|3ds|cia|sav|pdb|mp3|wav|ogg)$|/\.git/'
 if ($LASTEXITCODE) { throw 'Source extraction failed.' }
 $old = $env:GIT_CEILING_DIRECTORIES
 try {

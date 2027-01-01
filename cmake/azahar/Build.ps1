@@ -15,11 +15,11 @@ if ($Archive) {
     $sources += 'core/src/network/offline.cpp'
     [IO.File]::WriteAllLines("$PWD/sources.txt", [string[]]$sources, [Text.UTF8Encoding]::new($false))
     Write-Host 'Archiving patched core sources'
-    & "$env:SystemRoot/System32/tar.exe" -czf source.tar.gz -T sources.txt
+    python "$PSScriptRoot/source.py" pack
     if ($LASTEXITCODE) { throw 'Failed to archive corresponding source.' }
     if ($PrepareOnly) { return }
 } else {
-    & "$env:SystemRoot/System32/tar.exe" -xf $SourceBundle
+    cmake.exe -E tar xf $SourceBundle
     if ($LASTEXITCODE) { throw 'Failed to unpack corresponding source.' }
 }
 $ninja = (Get-Command ninja.exe).Source

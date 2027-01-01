@@ -8,7 +8,7 @@ $licenses = New-Item -ItemType Directory "$Preview/Licenses/Azahar"
 $tools = New-Item -ItemType Directory "$Preview/PlayerSource/cmake/azahar"
 $tests = "$Preview/PlayerSource/tests"
 [IO.Directory]::CreateDirectory($tests) | Out-Null
-foreach ($item in 'Build.ps1','LocalData.ps1','Prepare.ps1','Verify.ps1','Stage.ps1','offline.patch','offline.cpp') {
+foreach ($item in 'Build.ps1','LocalData.ps1','Prepare.ps1','source.py','Verify.ps1','Stage.ps1','offline.patch','offline.cpp') {
     Copy-Item -LiteralPath "$PSScriptRoot/$item" $tools
 }
 foreach ($item in 'azahar.cpp','azahar_menu.hpp','azahar_gl.hpp','azahar_layout.hpp','azahar.ps1','carry_library.py','unpack.ps1','notices.ps1','offline3ds.ps1') {
