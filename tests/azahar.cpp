@@ -48,7 +48,7 @@ struct Probe final : Host {
         if (test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD) ||
             !SDL_CreateWindowAndRenderer(title.c_str(),600,720,
-                test ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE,&window,&renderer) ||
+                SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE,&window,&renderer) ||
             !SDL_SetRenderLogicalPresentation(renderer,400,480,SDL_LOGICAL_PRESENTATION_LETTERBOX))
             throw std::runtime_error(SDL_GetError());
         texture = SDL_CreateTexture(renderer,SDL_PIXELFORMAT_XRGB8888,SDL_TEXTUREACCESS_STREAMING,400,480);
@@ -594,6 +594,7 @@ static int preview(int argc, wchar_t** argv) {
     host.menu.init(host.window,host.renderer,host.stream,host.framebuffer != 0,dir,test);
     if (!test) {
         host.menu.hintUntil = SDL_GetTicks()+5000;
+        if (!SDL_ShowWindow(host.window)) throw std::runtime_error(SDL_GetError());
         SDL_RaiseWindow(host.window);
     }
     if (test) { host.checkInput(); host.checkControls(); }

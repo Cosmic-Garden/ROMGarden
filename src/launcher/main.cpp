@@ -56,7 +56,7 @@ public:
             if (count) pad = SDL_OpenGamepad(ids[0]);
             SDL_free(ids);
         }
-        if (!pad || !view.isActive()) { reset(view); return; }
+        if (!pad || !view.isVisible() || !view.isActive()) { reset(view); return; }
         dispatch(view, pad, SDL_GetTicks(), layout);
     }
     void dispatch(QQuickView& view, SDL_Gamepad* device, Uint64 now = SDL_GetTicks(),
@@ -299,6 +299,9 @@ int main(int argc, char** argv) {
                     });
                     QTimer::singleShot(30000,&wait,&QEventLoop::quit);
                     key(Qt::Key_Return);
+                    if (!hidden || view.isVisible()) { app.exit(26); return; }
+                    // A second queued Play must be ignored before the first frame.
+                    sessions.play(id,true);
                     wait.exec();
                     if (!hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
                         !game.dir.exists("Azahar/nand")) {

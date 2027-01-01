@@ -68,7 +68,8 @@ In v0.5.0 each portable directory has one library window per Windows session. Re
 
 1. Resolve a game ID and profile. Play boots the original title screen by default. Resume explicitly loads a compatible previous state. Allow a configurable preference. Create a default profile on first play and remember the last selection.
 2. Pass stable IDs and launch mode to Player. A desktop shortcut invokes Player directly with a game-specific name and icon. Player uses the same settings and saves without needing the launcher open. Moving a portable install may require regenerating shortcuts.
-3. Player locks the profile, loads the core and opens a game-named window with its own icon. Signal readiness only after the game loads. Keep the library visible if startup fails.
+3. Player locks the profile, loads the core and opens a game-named window with its own icon. Signal readiness only after the game loads. Restore the library if startup fails.
+   With hide-on-play enabled and a tray available, the 3DS preview hides the library as soon as the child process is tracked. Pass foreground permission to that process and show its window after initialization. Other systems hide on the first frame.
 4. By default hide the launcher to the tray after success, suspend unnecessary rendering and restore it after the last launcher-started game exits. Both behaviours are configurable. Allow manual tray restore. Report crashes. Closing the launcher must leave games running. Shortcut launches should never open the library unexpectedly.
 5. Proposed implementation uses local process handles and a readiness signal. Record sessions independently so the launcher can reconcile after a direct launch or restart. No background service required. Allow different profiles concurrently. Prevent simultaneous writes to one profile and block ROM changes while it is running.
 

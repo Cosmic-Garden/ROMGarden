@@ -63,11 +63,12 @@ class Sessions : public QObject {
     Q_OBJECT
     struct Game {
         HANDLE process, ready;
+        bool earlyHide;
         ~Game() {
             if (process) CloseHandle(process);
             if (ready) CloseHandle(ready);
         }
-        Game(HANDLE p, HANDLE r) : process(p), ready(r) {}
+        Game(HANDLE p, HANDLE r, bool early) : process(p), ready(r), earlyHide(early) {}
         Game(const Game&) = delete;
     };
     std::list<Game> games;
@@ -88,6 +89,10 @@ class Sessions : public QObject {
             settings.sync();
         });
     }
+    bool hideOnPlay() const {
+        return (testing || (tray.isVisible() && QSystemTrayIcon::isSystemTrayAvailable())) &&
+               settings.value("hideOnPlay",true).toBool();
+    }
     void checkGames() {
         bool crashed = false;
         for (auto it = games.begin(); it != games.end();) {
@@ -95,8 +100,7 @@ class Sessions : public QObject {
                 if (it->ready && WaitForSingleObject(it->ready,0) == WAIT_OBJECT_0) {
                     CloseHandle(it->ready);
                     it->ready = nullptr;
-                    if ((testing || (tray.isVisible() && QSystemTrayIcon::isSystemTrayAvailable())) &&
-                        settings.value("hideOnPlay",true).toBool()) view.hide();
+                    if (!it->earlyHide && hideOnPlay()) view.hide();
                 }
                 ++it;
                 continue;
@@ -104,6 +108,9 @@ class Sessions : public QObject {
             DWORD code = 0;
             // Player displays its own error dialog for handled errors (exit 1).
             if (!GetExitCodeProcess(it->process,&code) || code > 1) crashed = true;
+            // A handled error before the first frame must not strand the user in the tray.
+            if (it->earlyHide && it->ready && WaitForSingleObject(it->ready,0)!=WAIT_OBJECT_0 &&
+                !view.isVisible()) view.restore();
             it = games.erase(it);
         }
         if (games.empty()) {
@@ -161,6 +168,7 @@ public:
         tray.show();
     }
     Q_INVOKABLE void play(const QString& id, bool controller = false) {
+        if (!view.isVisible()) return;
         const auto file = catalog.path(id);
         if (!QFileInfo(file).isFile()) {
             QMessageBox::warning(nullptr,"ROMGarden","ROM unavailable. Refresh the library and check the game files.");
@@ -206,7 +214,12 @@ public:
             QMessageBox::warning(nullptr,"ROMGarden","Could not track the Player. Check whether the game opened.");
             return;
         }
-        games.emplace_back(process,ready);
+        // Transfer foreground permission while the launcher still owns it.
+        // Hide synchronously in the Play handler, before the next input poll.
+        if (threeDS) AllowSetForegroundWindow(DWORD(pid));
+        const bool earlyHide=threeDS && hideOnPlay();
+        games.emplace_back(process,ready,earlyHide);
+        if (earlyHide) view.hide();
         timer.start(testing ? 10 : 200);
     }
 };

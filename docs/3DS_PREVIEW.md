@@ -28,6 +28,9 @@ or drop a local .3dsx homebrew file or decrypted .cci or .3ds cartridge image.
 The import checks the header, copies the game and verifies its checksum. Allow
 space for the full copy. Compatibility is checked when the game starts.
 Select **3DS** in the platform filter and choose **Play (3DS preview)**.
+With **Hide library when playing** enabled and the Windows tray available,
+the library hides immediately while the game starts. If startup fails,
+the library returns even when automatic return after normal exit is off.
 
 Each managed copy has its own Azahar folder inside its library entry. Back up
 the entire entry with the game closed. Restoring from the Recycle Bin keeps
