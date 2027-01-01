@@ -226,6 +226,55 @@ void Save::deleteProfile(int id) const {
     moveSlot(path,slotPath(game,id,true));
 }
 
+// A different Player can restore and reuse a slot while this menu is open.
+// Confirm the directory identity shown in the picker before erasing anything.
+uint64_t Save::deletedIdentity(int id) const {
+    const auto path = slotPath(game,id,true);
+    HANDLE h = CreateFileW(path.c_str(),FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    BY_HANDLE_FILE_INFORMATION info{};
+    const bool ok = GetFileInformationByHandle(h,&info);
+    CloseHandle(h);
+    if (!ok || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return 0;
+    return (uint64_t(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+}
+
+void Save::purgeProfile(int id, uint64_t expected) const {
+    if (id == profile) throw std::runtime_error("Cannot erase the playing profile.");
+    SlotGuard guard(game,id);
+    const auto path = slotPath(game,id,true);
+    if (!expected || deletedIdentity(id) != expected || fs::exists(slotPath(game,id)))
+        throw std::runtime_error("Profile changed. Reopen the profile list.");
+    if (fs::exists(path/"Saves"/"profile.lock"))
+        throw std::runtime_error("Profile in use.");
+
+    // Refuse junctions, symlinks and read-only entries before removing any files.
+    std::vector<fs::path> entries;
+    for (const auto& entry : fs::recursive_directory_iterator(path)) {
+        const auto flags = GetFileAttributesW(entry.path().c_str());
+        if (flags == INVALID_FILE_ATTRIBUTES || (flags & FILE_ATTRIBUTE_REPARSE_POINT) ||
+            (!(flags & FILE_ATTRIBUTE_DIRECTORY) && (flags & FILE_ATTRIBUTE_READONLY)))
+            throw std::runtime_error("Cannot erase linked or protected files.");
+        entries.push_back(entry.path());
+    }
+    if (fs::exists(path/"profile.json")) {
+        const auto meta = Json::parse(readBytes(path/"profile.json",16384));
+        if (meta.at("id") != id || meta.at("rom") != game.filename().string())
+            throw std::runtime_error("Profile metadata does not match.");
+    } else if (!fs::exists(path/"Saves"/"game.sav")) {
+        throw std::runtime_error("Cannot identify this deleted profile.");
+    }
+    // Leave the identity file available for a retry if another file is busy.
+    const auto metadata = path/"profile.json";
+    for (auto it = entries.rbegin(); it != entries.rend(); ++it)
+        if (*it != metadata) fs::remove(*it);
+    fs::remove(metadata);
+    if (!fs::remove(path)) throw std::runtime_error("Profile could not be erased.");
+}
+
 void Save::restoreProfile(int id) const {
     SlotGuard guard(game,id);
     const auto dest = slotPath(game,id);

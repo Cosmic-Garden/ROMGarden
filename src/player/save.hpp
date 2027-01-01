@@ -31,6 +31,8 @@ public:
     void duplicateTo(int id, size_t capacity) const;
     void deleteProfile(int id) const;
     void restoreProfile(int id) const;
+    uint64_t deletedIdentity(int id) const;
+    void purgeProfile(int id, uint64_t expected) const;
     void renameProfile(int id, const std::string& name) const;
     Save(const Save&) = delete;
     Save& operator=(const Save&) = delete;

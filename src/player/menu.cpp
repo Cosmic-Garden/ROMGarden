@@ -323,7 +323,9 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
     if (pending == SaveAction::Switch) {
         target = 1 + (target - 1 + delta + 9) % 9;
         if (deletedProfiles[target]) {
-            if (select) profilePrompt = SaveAction::RestoreProfile;
+            if (key == SDL_SCANCODE_DELETE || pad == SDL_GAMEPAD_BUTTON_NORTH)
+                profilePrompt = SaveAction::PurgeProfile;
+            else if (select) profilePrompt = SaveAction::RestoreProfile;
             return;
         }
         if (target != profile) {
@@ -1015,6 +1017,24 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             prompt(300,262,cancelButton,"Esc","Cancel");
             return;
         }
+        if (profilePrompt == SaveAction::PurgeProfile) {
+            r.color(255,158,158);
+            r.text(32,42,"PERMANENTLY DELETE PROFILE?");
+            r.color(56,32,42);
+            r.fill({32,76,416,50});
+            text(46,97,"Profile " + std::to_string(target) + " / " + names[target]);
+            text(32,152,"This permanently erases in-game saves,");
+            text(32,173,"save states, backups, cheats and playtime.");
+            r.color(255,158,158);
+            r.text(32,212,"This cannot be undone.");
+            r.color(100,37,49);
+            r.fill({32,260,232,42});
+            r.color(37,49,66);
+            r.fill({284,260,164,42});
+            prompt(46,277,acceptButton,"Enter","Delete forever");
+            prompt(300,277,cancelButton,"Esc","Cancel");
+            return;
+        }
         if (profilePrompt != SaveAction::None) {
             const bool copy = profilePrompt == SaveAction::DuplicateProfile;
             const bool remove = profilePrompt == SaveAction::DeleteProfile;
@@ -1083,7 +1103,9 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         text(24, 19, profiles ? "Switch profile" : restore ? "Restore backup" :
             store ? "Save state" : "Load state", true);
         if (profiles) {
-            if (!deletedProfiles[target]) {
+            if (deletedProfiles[target]) {
+                prompt(24,241,SDL_GAMEPAD_BUTTON_NORTH,"Del","Permanently delete");
+            } else {
                 prompt(315,19,SDL_GAMEPAD_BUTTON_WEST,"F2","Rename");
                 if (target != profile) {
                     const bool empty = names[target].empty();
@@ -1132,7 +1154,7 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             }
         }
         std::string help;
-        if (profiles) help = deletedProfiles[target] ? "Restore this profile to use it again." : target == profile ? "Choose an empty slot to duplicate this save." : "Switching restarts the game. Save in-game first.";
+        if (profiles) help = deletedProfiles[target] ? "Restore or permanently delete to free the slot." : target == profile ? "Choose an empty slot to duplicate this save." : "Switching restarts the game. Save in-game first.";
         else if (restore) help = "Back up current progress, restore and restart.";
         else if (store) help = stateTimes[slot] == "Empty" ? "Save this moment in the selected slot." :
             "Confirm to overwrite the selected state.";

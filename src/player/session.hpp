@@ -144,6 +144,9 @@ struct Session {
             } else if (action == SaveAction::DeleteProfile) {
                 save->deleteProfile(menu.target);
                 menu.notice = "Profile deleted. Select to restore.";
+            } else if (action == SaveAction::PurgeProfile) {
+                save->purgeProfile(menu.target,menu.deletedIds[menu.target]);
+                menu.notice = "Profile permanently deleted. Slot available.";
             } else if (action == SaveAction::RestoreProfile) {
                 save->restoreProfile(menu.target);
                 menu.notice = "Profile restored. Select to switch.";
@@ -214,6 +217,7 @@ struct Session {
                     menu.stateTimes[i] = save->stateTime(i);
                     if (i) {
                         menu.deletedProfiles[i] = save->deleted(i);
+                        menu.deletedIds[i] = menu.deletedProfiles[i] ? save->deletedIdentity(i) : 0;
                         menu.names[i] = save->profileName(i);
                     }
                 }

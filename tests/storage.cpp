@@ -162,6 +162,20 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
             EXPECT(restored.cheatGroups()[4].name == "Alternate");
         }
         EXPECT(std::ifstream(native,std::ios::binary).get() == 10);
+        rejects([&]{ save.purgeProfile(1,1); });
+        rejects([&]{ save.purgeProfile(4,1); });
+        save.deleteProfile(4);
+        const auto deletedId = save.deletedIdentity(4);
+        EXPECT(deletedId != 0);
+        rejects([&]{ save.purgeProfile(4,deletedId+1); });
+        EXPECT(save.deleted(4));
+        save.purgeProfile(4,deletedId);
+        EXPECT(!save.deleted(4) && save.profileName(4).empty() && save.playtime(4) == 0);
+        rejects([&]{ save.restoreProfile(4); });
+        save.duplicateTo(4,ram.size());
+        rejects([&]{ save.purgeProfile(4,deletedId); });
+        EXPECT(save.profileName(4) == "Copy of First" && Save::selected(game) == 1);
+        EXPECT(std::ifstream(native,std::ios::binary).get() == 10);
         Save other(game, 2, version);
         rejects([&]{ save.renameProfile(2, "Busy"); });
         other.remember();
