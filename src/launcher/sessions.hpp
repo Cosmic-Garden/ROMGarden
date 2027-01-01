@@ -22,6 +22,12 @@
 class LibraryView : public QQuickView {
     QPointF lastPointer = {-1,-1};
 public:
+    DWORD pending3ds{};
+    void handoff(DWORD pid) {
+        pending3ds=pid;
+        rootObject()->setEnabled(!pid);
+        if (!pid && isVisible()) rootObject()->forceActiveFocus();
+    }
     bool event(QEvent* event) override {
         if (event->type() == QEvent::MouseMove) {
             auto position = static_cast<QMouseEvent*>(event)->globalPosition();
@@ -50,6 +56,17 @@ public:
         if (!SetForegroundWindow(reinterpret_cast<HWND>(winId()))) requestActivate();
     }
     bool nativeEvent(const QByteArray& type, void* data, qintptr* result) override {
+        auto msg=static_cast<MSG*>(data);
+        if (msg->message==WM_APP+72 && pending3ds) {
+            const auto player=reinterpret_cast<HWND>(msg->lParam);
+            DWORD pid{};
+            GetWindowThreadProcessId(player,&pid);
+            // Only transfer focus from this library to its own pending player.
+            if (pid==pending3ds && IsWindowVisible(player) && GetForegroundWindow()==msg->hwnd)
+                SetForegroundWindow(player);
+            *result=0;
+            return true;
+        }
         if (static_cast<MSG*>(data)->message == WM_APP + 71) {
             restore();
             *result = 0;
@@ -63,12 +80,12 @@ class Sessions : public QObject {
     Q_OBJECT
     struct Game {
         HANDLE process, ready;
-        bool earlyHide;
+        bool threeDS;
         ~Game() {
             if (process) CloseHandle(process);
             if (ready) CloseHandle(ready);
         }
-        Game(HANDLE p, HANDLE r, bool early) : process(p), ready(r), earlyHide(early) {}
+        Game(HANDLE p, HANDLE r, bool ds) : process(p), ready(r), threeDS(ds) {}
         Game(const Game&) = delete;
     };
     std::list<Game> games;
@@ -100,7 +117,8 @@ class Sessions : public QObject {
                 if (it->ready && WaitForSingleObject(it->ready,0) == WAIT_OBJECT_0) {
                     CloseHandle(it->ready);
                     it->ready = nullptr;
-                    if (!it->earlyHide && hideOnPlay()) view.hide();
+                    if (hideOnPlay()) view.hide();
+                    if (it->threeDS && view.pending3ds==GetProcessId(it->process)) view.handoff(0);
                 }
                 ++it;
                 continue;
@@ -108,9 +126,7 @@ class Sessions : public QObject {
             DWORD code = 0;
             // Player displays its own error dialog for handled errors (exit 1).
             if (!GetExitCodeProcess(it->process,&code) || code > 1) crashed = true;
-            // A handled error before the first frame must not strand the user in the tray.
-            if (it->earlyHide && it->ready && WaitForSingleObject(it->ready,0)!=WAIT_OBJECT_0 &&
-                !view.isVisible()) view.restore();
+            if (it->threeDS && view.pending3ds==GetProcessId(it->process)) view.handoff(0);
             it = games.erase(it);
         }
         if (games.empty()) {
@@ -168,7 +184,7 @@ public:
         tray.show();
     }
     Q_INVOKABLE void play(const QString& id, bool controller = false) {
-        if (!view.isVisible()) return;
+        if (!view.isVisible() || view.pending3ds) return;
         const auto file = catalog.path(id);
         if (!QFileInfo(file).isFile()) {
             QMessageBox::warning(nullptr,"ROMGarden","ROM unavailable. Refresh the library and check the game files.");
@@ -195,9 +211,14 @@ public:
         auto env = QProcessEnvironment::systemEnvironment();
         if (testing) {
             env.insert("SDL_AUDIODRIVER","dummy");
-            env.insert("SDL_VIDEODRIVER","dummy");
+            if (threeDS && qApp->arguments().contains("--check-focus"))
+                env.insert("ROMGARDEN_CHECK_FOCUS","1");
+            else env.insert("SDL_VIDEODRIVER","dummy");
         }
-        if (threeDS) env.insert("ROMGARDEN_3DS_PAD",controller ? "1" : "0");
+        if (threeDS) {
+            env.insert("ROMGARDEN_3DS_PAD",controller ? "1" : "0");
+            env.insert("ROMGARDEN_LIBRARY_HWND",QString::number(qulonglong(view.winId())));
+        }
         env.insert("ROMGARDEN_READY",key);
         env.insert("ROMGARDEN_LIBRARY_PID",QString::number(QCoreApplication::applicationPid()));
         player.setProcessEnvironment(env);
@@ -214,12 +235,13 @@ public:
             QMessageBox::warning(nullptr,"ROMGarden","Could not track the Player. Check whether the game opened.");
             return;
         }
-        // Transfer foreground permission while the launcher still owns it.
-        // Hide synchronously in the Play handler, before the next input poll.
-        if (threeDS) AllowSetForegroundWindow(DWORD(pid));
-        const bool earlyHide=threeDS && hideOnPlay();
-        games.emplace_back(process,ready,earlyHide);
-        if (earlyHide) view.hide();
+        // Hiding the foreground window before the player exists gives Windows
+        // permission to activate an unrelated application. Freeze input instead.
+        if (threeDS) {
+            AllowSetForegroundWindow(DWORD(pid));
+            view.handoff(DWORD(pid));
+        }
+        games.emplace_back(process,ready,threeDS);
         timer.start(testing ? 10 : 200);
     }
 };

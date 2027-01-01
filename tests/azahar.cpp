@@ -592,12 +592,24 @@ static int preview(int argc, wchar_t** argv) {
     host.sound(int(timing.sampleRate));
     host.menu.sampleRate=int(timing.sampleRate);
     host.menu.init(host.window,host.renderer,host.stream,host.framebuffer != 0,dir,test);
-    if (!test) {
+    const bool checkFocus=test && managed && _wgetenv(L"ROMGARDEN_CHECK_FOCUS");
+    const auto hwnd=static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(host.window),
+        SDL_PROP_WINDOW_WIN32_HWND_POINTER,nullptr));
+    if (!test || checkFocus) {
         host.menu.hintUntil = SDL_GetTicks()+5000;
+        const auto parent=_wgetenv(L"ROMGARDEN_LIBRARY_HWND");
+        const auto library=parent ? reinterpret_cast<HWND>(wcstoull(parent,nullptr,10)) : nullptr;
         if (!SDL_ShowWindow(host.window)) throw std::runtime_error(SDL_GetError());
-        SDL_RaiseWindow(host.window);
+        // Windows may revoke the child's activation grant on the next input.
+        // Let the foreground launcher complete the handoff in that case.
+        if (library && GetForegroundWindow()==library)
+            PostMessageW(library,WM_APP+72,0,reinterpret_cast<LPARAM>(hwnd));
+        if (!library || GetForegroundWindow()==library || !GetForegroundWindow())
+            SetForegroundWindow(hwnd);
+        if (GetForegroundWindow()==hwnd) SetFocus(hwnd);
+        SDL_PumpEvents();
     }
-    if (test) { host.checkInput(); host.checkControls(); }
+    if (test && !checkFocus) { host.checkInput(); host.checkControls(); }
     using namespace std::chrono;
     auto next = steady_clock::now();
     auto started = next;
@@ -607,7 +619,15 @@ static int preview(int argc, wchar_t** argv) {
     std::vector<char> roundTrip;
     const int target = speedTest ? 3600 : benchmark ? 3600 : exercise ? 240 : 30;
     for (int i=0; !host.shutdown && !host.failed && (test ? i<target : host.poll()); ++i) {
-        if (!test && (host.menu.active || !host.focused)) {
+        if (checkFocus) {
+            SDL_PumpEvents();
+            if (i==target-1) {
+                if (GetForegroundWindow()!=hwnd || GetFocus()!=hwnd ||
+                    SDL_GetKeyboardFocus()!=host.window) return 7;
+                std::cout << "Player foreground and keyboard focus verified" << std::endl;
+            }
+        }
+        if (!test && (host.menu.active || (playing && !host.focused))) {
             auto before = steady_clock::now();
             if (host.menu.active && !host.menu.draw()) throw std::runtime_error(SDL_GetError());
             SDL_Delay(16);
@@ -642,6 +662,16 @@ static int preview(int argc, wchar_t** argv) {
             std::cout << "State loaded" << std::endl;
         }
         if (!playing && host.frames && !host.failed) {
+            if (checkFocus) {
+                const auto until=SDL_GetTicks()+1500;
+                while (SDL_GetTicks()<until && (GetForegroundWindow()!=hwnd ||
+                       GetFocus()!=hwnd || SDL_GetKeyboardFocus()!=host.window)) {
+                    SDL_Delay(10);
+                    SDL_PumpEvents();
+                }
+                if (GetForegroundWindow()!=hwnd || GetFocus()!=hwnd ||
+                    SDL_GetKeyboardFocus()!=host.window) return 7;
+            }
             if (progress && !benchmark) progress->remember();
             started = steady_clock::now();
             playing = true;

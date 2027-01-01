@@ -1,6 +1,7 @@
 #include "catalog.hpp"
 #include "instance.hpp"
 #include "sessions.hpp"
+#include <QElapsedTimer>
 #include "actions.hpp"
 #include "library.hpp"
 #include <QJsonArray>
@@ -227,7 +228,7 @@ int main(int argc, char** argv) {
         controller.reset(view);
     });
     QTimer poll;
-    QObject::connect(&poll, &QTimer::timeout, [&] { controller.poll(view); });
+    QObject::connect(&poll, &QTimer::timeout, [&] { if (!view.pending3ds) controller.poll(view); });
     if (!smoke) {
         poll.start(30);
         QObject::connect(&view,&QWindow::activeChanged,[&] { controller.reset(view); });
@@ -288,9 +289,24 @@ int main(int argc, char** argv) {
                 if (catalog.games().size() != 1 || catalog.games().first().toMap()["id"] != id ||
                     catalog.contentHash(id) != rom.sha) { app.exit(23); return; }
                 for (int run = 1; run <= 2; ++run) {
-                    key(Qt::Key_Return);
-                    if (!view.rootObject()->property("details").toBool()) { app.exit(24); return; }
-                    if (preview) view.grabWindow().save("3ds-menu.png");
+                    if (app.arguments().contains("--check-focus")) {
+                        view.setTitle("ROMGarden focus test - click this title bar");
+                        QElapsedTimer limit;
+                        limit.start();
+                        while (!view.isActive() || GetForegroundWindow()!=reinterpret_cast<HWND>(view.winId())) {
+                            if (limit.elapsed()>90000) { app.exit(29); return; }
+                            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents,50);
+                            Sleep(10);
+                        }
+                        view.setTitle("ROMGarden");
+                        qInfo("Foreground library verified before launch %d",run);
+                    }
+                    const bool nativeFocus=app.arguments().contains("--check-focus");
+                    if (!nativeFocus) {
+                        key(Qt::Key_Return);
+                        if (!view.rootObject()->property("details").toBool()) { app.exit(24); return; }
+                        if (preview) view.grabWindow().save("3ds-menu.png");
+                    }
                     QEventLoop wait;
                     bool hidden = false;
                     QObject::connect(&view,&QWindow::visibleChanged,&wait,[&](bool shown) {
@@ -298,12 +314,13 @@ int main(int argc, char** argv) {
                         else if (hidden) wait.quit();
                     });
                     QTimer::singleShot(30000,&wait,&QEventLoop::quit);
-                    key(Qt::Key_Return);
-                    if (!hidden || view.isVisible()) { app.exit(26); return; }
+                    if (nativeFocus) sessions.play(id,true);
+                    else key(Qt::Key_Return);
+                    if (!view.pending3ds || view.rootObject()->isEnabled()) { app.exit(31); return; }
                     // A second queued Play must be ignored before the first frame.
                     sessions.play(id,true);
                     wait.exec();
-                    if (!hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
+                    if (view.pending3ds || !hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
                         !game.dir.exists("Azahar/nand")) {
                         app.exit(25); return;
                     }
