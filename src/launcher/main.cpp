@@ -324,6 +324,46 @@ int main(int argc, char** argv) {
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
         if (preview) view.grabWindow().save("managed.png");
+        key(Qt::Key_Up); // Close
+        key(Qt::Key_Up); // Remove
+        key(Qt::Key_Up); // Favourite
+        key(Qt::Key_Up); // Collections
+        key(Qt::Key_Return);
+        key(Qt::Key_Return); // New collection
+        QKeyEvent typeName(QEvent::KeyPress,Qt::Key_R,Qt::NoModifier,"RPG");
+        QCoreApplication::sendEvent(&view,&typeName);
+        key(Qt::Key_Return);
+        if (preview) view.grabWindow().save("collections.png");
+        key(Qt::Key_Escape);
+        key(Qt::Key_Escape);
+        key(Qt::Key_C);
+        key(Qt::Key_Return);
+        key(Qt::Key_Return);
+        ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().size() == 1;
+        key(Qt::Key_C);
+        key(Qt::Key_Return);
+        key(Qt::Key_Down);
+        key(Qt::Key_Return); // Rename
+        QKeyEvent renameGroup(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier,"Adventure");
+        QCoreApplication::sendEvent(&view,&renameGroup);
+        key(Qt::Key_Return);
+        ok &= view.rootObject()->property("collection").toString() == "Adventure";
+        key(Qt::Key_Return);
+        key(Qt::Key_Down);
+        key(Qt::Key_Down);
+        key(Qt::Key_Return); // Delete
+        if (preview) view.grabWindow().save("collection-delete.png");
+        key(Qt::Key_Return); // Cancel by default
+        ok &= catalog.collections("").size() == 1;
+        key(Qt::Key_Return);
+        key(Qt::Key_Down);
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        ok &= catalog.collections("").isEmpty() && catalog.games().size() == 4;
+        key(Qt::Key_Escape);
+        key(Qt::Key_Return);
         key(Qt::Key_Down); // Play history follows Play.
         key(Qt::Key_Return);
         auto historyPanel = view.rootObject()->findChild<QQuickItem*>("historyPanel");
@@ -459,14 +499,20 @@ int main(int argc, char** argv) {
             key(Qt::Key_Escape);
         }
         sample();
-        for (auto shoulder : {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}) {
-            for (int expected : {1, 0}) {
-                SDL_SetJoystickVirtualButton(joystick, shoulder, true);
-                sample();
-                ok &= view.rootObject()->property("section").toInt() == expected;
-                SDL_SetJoystickVirtualButton(joystick, shoulder, false);
-                sample();
-            }
+        auto groupsPanel = view.rootObject()->findChild<QQuickItem*>("collectionsPanel");
+        if (!groupsPanel) { app.exit(17); return; }
+        auto shoulderTap = [&](SDL_GamepadButton button) {
+            SDL_SetJoystickVirtualButton(joystick, button, true);
+            sample();
+            SDL_SetJoystickVirtualButton(joystick, button, false);
+            sample();
+        };
+        for (int section : {0,1}) {
+            shoulderTap(section ? SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER : SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+            ok &= groupsPanel->isVisible();
+            key(Qt::Key_Escape);
+            shoulderTap(section ? SDL_GAMEPAD_BUTTON_LEFT_SHOULDER : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+            ok &= view.rootObject()->property("section").toInt() == 1-section;
         }
         for (auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) {
             SDL_SetJoystickVirtualAxis(joystick,axis,32767);
