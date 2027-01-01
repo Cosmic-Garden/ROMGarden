@@ -3,6 +3,9 @@
 #include "sessions.hpp"
 #include "actions.hpp"
 #include "library.hpp"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QApplication>
 #include <QPainter>
 #include <QQmlContext>
@@ -157,6 +160,15 @@ int main(int argc, char** argv) {
             if (!image.save(cover) || !app.windowIcon().pixmap(64).save(icon)) return 3;
             auto entry = library::importRom(QDir(temp->path()),rom,"Cloud Orchard",cover,false);
             library::changeArt(entry,"icon",icon);
+            QDir profile(entry.dataPath()+"/Profiles/2");
+            QFile metadata(profile.filePath("profile.json"));
+            if (!profile.mkpath(".") || !metadata.open(QIODevice::WriteOnly)) return 3;
+            QJsonArray rows;
+            for (int i = 1; i <= 10; ++i)
+                rows.append(QJsonObject{{"at",1767200000000LL + 86400000LL*i},{"ms",180000*i}});
+            QJsonObject stats{{"id",2},{"name","Challenge run"},{"rom",QDir(entry.dataPath()).dirName()},
+                              {"sessions",rows},{"sessionCount",10},{"playedMs",9900000},{"longestMs",1800000}};
+            if (metadata.write(QJsonDocument(stats).toJson()) < 0) return 3;
         } catch (const std::exception& error) {
             qWarning("%s",error.what());
             return 8;
@@ -312,7 +324,18 @@ int main(int argc, char** argv) {
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
         if (preview) view.grabWindow().save("managed.png");
-        for (int i=0; i<6; ++i) key(Qt::Key_Down);
+        for (int i=0; i<7; ++i) key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        auto historyPanel = view.rootObject()->findChild<QQuickItem*>("historyPanel");
+        ok &= historyPanel && historyPanel->isVisible();
+        auto historyList = view.rootObject()->findChild<QQuickItem*>("historyList");
+        ok &= historyList && historyList->property("count").toInt() == 10;
+        if (preview) view.grabWindow().save("history.png");
+        for (int i=0; i<9; ++i) key(Qt::Key_Down);
+        ok &= historyList && historyList->property("currentIndex").toInt() == 9;
+        key(Qt::Key_Escape);
+        ok &= historyPanel && !historyPanel->isVisible() && view.rootObject()->property("details").toBool();
+        key(Qt::Key_Up);
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("artwork").toBool();
         // Let Qt position the new delegates before hit-testing the two tiles.
