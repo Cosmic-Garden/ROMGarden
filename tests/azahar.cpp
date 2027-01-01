@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <thread>
+#include <source_location>
 
 namespace fs = std::filesystem;
 
@@ -30,6 +31,7 @@ struct Probe final : Host {
         SDL_Quit();
     }
     void open(bool test, int rate) {
+        if (test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD) ||
             !SDL_CreateWindowAndRenderer("ROMGarden 3DS preview",600,720,
                 test ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE,&window,&renderer) ||
@@ -48,16 +50,23 @@ struct Probe final : Host {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return false;
-            if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(event.gdevice.which);
+            if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
+                pad = SDL_OpenGamepad(event.gdevice.which);
+                if (pad) bindings.useLayout(controls::detect(SDL_GetGamepadType(pad)));
+            }
             if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad && event.gdevice.which == SDL_GetGamepadID(pad)) {
                 SDL_CloseGamepad(pad);
                 pad = nullptr;
             }
         }
+        return readInput(SDL_GetKeyboardFocus() == window);
+    }
+    bool readInput(bool focused) {
         std::fill_n(pressed,DsCount,false);
-        circle[0] = circle[1] = 0;
+        circle[0] = circle[1] = cStick[0] = cStick[1] = 0;
+        zl = zr = false;
         penDown = false;
-        if (SDL_GetKeyboardFocus() != window) return true;
+        if (!focused) return true;
         auto keys = SDL_GetKeyboardState(nullptr);
         if (keys[SDL_SCANCODE_ESCAPE]) return false;
         for (int i=0;i<DsCount;++i)
@@ -69,15 +78,67 @@ struct Probe final : Host {
         };
         circle[0] = axis(SDL_GAMEPAD_AXIS_LEFTX,keys[SDL_SCANCODE_J],keys[SDL_SCANCODE_L]);
         circle[1] = axis(SDL_GAMEPAD_AXIS_LEFTY,keys[SDL_SCANCODE_I],keys[SDL_SCANCODE_K]);
+        cStick[0] = axis(SDL_GAMEPAD_AXIS_RIGHTX,keys[SDL_SCANCODE_F],keys[SDL_SCANCODE_H]);
+        cStick[1] = axis(SDL_GAMEPAD_AXIS_RIGHTY,keys[SDL_SCANCODE_T],keys[SDL_SCANCODE_G]);
+        zl = keys[SDL_SCANCODE_Q] || (pad && SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384);
+        zr = keys[SDL_SCANCODE_W] || (pad && SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384);
         float mx,my,x,y;
         bool click = (SDL_GetMouseState(&mx,&my) & SDL_BUTTON_LMASK) != 0;
-        if (SDL_GetMouseFocus() == window && SDL_RenderCoordinatesFromWindow(renderer,mx,my,&x,&y) &&
-            x >= 40 && x < 360 && y >= 240 && y < 480) {
-            penX = int16_t((x/200-1)*32767);
-            penY = int16_t((y/240-1)*32767);
+        if (SDL_GetMouseFocus() == window && SDL_RenderCoordinatesFromWindow(renderer,mx,my,&x,&y))
+            touch(x,y,click);
+        return true;
+    }
+    void touch(float x, float y, bool click) {
+        penDown = false;
+        if (x >= 40 && x < 360 && y >= 240 && y < 480) {
+            // Azahar truncates to integer pixels. Aim at the centre of the
+            // requested pixel so the first column and row stay inside the screen.
+            penX = int16_t(((int(x)+0.5f)/200-1)*32767);
+            penY = int16_t(((int(y)+0.5f)/240-1)*32767);
             penDown = click;
         }
-        return true;
+    }
+    void checkInput() {
+        auto check = [](bool ok, std::source_location at = std::source_location::current()) {
+            if (!ok) throw std::runtime_error("3DS preview input check failed at line " + std::to_string(at.line()));
+        };
+        for (int y : {240,360,479}) for (int x : {40,200,359}) {
+            touch(float(x),float(y),true);
+            check(penDown && (penX+32767)*400/65534 == x && (penY+32767)*480/65534 == y);
+        }
+        touch(200,239,true);
+        check(!penDown);
+        touch(360,350,true);
+        check(!penDown);
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.name = "ROMGarden 3DS input test";
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        const auto id = SDL_AttachVirtualJoystick(&desc);
+        check(id != 0);
+        pad = SDL_OpenGamepad(id);
+        check(pad != nullptr);
+        auto joystick = SDL_GetGamepadJoystick(pad);
+        check(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,23000));
+        check(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,-25000));
+        check(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFT_TRIGGER,32767));
+        check(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,32767));
+        check(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,true));
+        SDL_UpdateJoysticks();
+        for (auto family : {controls::Layout::Nintendo,controls::Layout::Xbox,controls::Layout::PlayStation}) {
+            bindings.useLayout(family);
+            readInput(true);
+            check(pressed[family == controls::Layout::Nintendo ? B : A]);
+            check(circle[0] > 20000 && cStick[1] < -20000 && zl && zr);
+        }
+        readInput(false);
+        check(!pressed[A] && !pressed[B] && !circle[0] && !cStick[1] && !zl && !zr && !penDown);
+        SDL_CloseGamepad(pad);
+        pad = nullptr;
+        check(SDL_DetachVirtualJoystick(id));
+        std::cout << "Virtual controls, focus loss and touch coordinates passed\n";
     }
     void video(const void* data, unsigned w, unsigned h, size_t pitch) override {
         if (!texture || !data) return;
@@ -142,6 +203,7 @@ static int preview(int argc, wchar_t** argv) {
     std::cout << timing.fps << " fps, " << timing.sampleRate << " Hz" << std::endl;
     if (timing.fps <= 0 || timing.sampleRate <= 0) return 5;
     host.open(test,int(timing.sampleRate));
+    if (test) host.checkInput();
     using namespace std::chrono;
     auto next = steady_clock::now();
     auto interval = nanoseconds(int64_t(1e9/timing.fps));

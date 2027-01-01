@@ -106,9 +106,15 @@ bool environment(unsigned cmd, void* data) {
 }
 
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
-    if (port || index) return 0;
+    if (port) return 0;
 #ifdef ROMGARDEN_AZAHAR_PROBE
-    if (device == RETRO_DEVICE_ANALOG && id < 2) return output->circle[id];
+    if (device == RETRO_DEVICE_ANALOG && id < 2) {
+        if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) return output->circle[id];
+        if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) return output->cStick[id];
+    }
+#endif
+    if (index) return 0;
+#ifdef ROMGARDEN_AZAHAR_PROBE
     if (device == RETRO_DEVICE_POINTER) {
 #else
     if (device == RETRO_DEVICE_POINTER && output->ds) {
@@ -131,6 +137,10 @@ int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     case RETRO_DEVICE_ID_JOYPAD_RIGHT: return output->pressed[Right];
     case RETRO_DEVICE_ID_JOYPAD_L: return output->pressed[L];
     case RETRO_DEVICE_ID_JOYPAD_R: return output->pressed[R];
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    case RETRO_DEVICE_ID_JOYPAD_L2: return output->zl;
+    case RETRO_DEVICE_ID_JOYPAD_R2: return output->zr;
+#endif
     case RETRO_DEVICE_ID_JOYPAD_L3: return output->ds && output->microphone;
     default: return 0;
     }
@@ -177,6 +187,7 @@ Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
     auto name = folder.generic_u8string();
     systemDir.assign(name.begin(),name.end());
     options = {{"citra_graphics_api","Software"},{"citra_input_type","none"},
+               {"citra_analog_function","c_stick"},
                {"citra_use_libretro_save_path","LibRetro Default"}};
 #endif
     host.ds = dll.filename() == L"melondsds_libretro.dll";
@@ -233,7 +244,7 @@ Timing Core::load3ds(const std::filesystem::path& path) {
     retro_game_info game{reinterpret_cast<const char*>(file.c_str()),nullptr,0,nullptr};
     loaded = api->load_game(&game);
     if (!loaded || format != RETRO_PIXEL_FORMAT_XRGB8888)
-        throw std::runtime_error("Azahar could not start the 3DS fixture in software mode");
+        throw std::runtime_error("Azahar could not start this game. Choose compatible .3dsx homebrew or a decrypted cartridge image.");
     retro_system_av_info info{};
     api->get_system_av_info(&info);
     return {info.timing.fps,info.timing.sample_rate};

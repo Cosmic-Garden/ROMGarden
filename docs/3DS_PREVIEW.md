@@ -9,18 +9,39 @@ After configuring the build using the [Windows build guide](BUILDING.md), choose
 
 ```powershell
 cmake --build build --config Release --target azahar_probe
-powershell -NoProfile -File tests/azahar.ps1 -Number 013
+powershell -NoProfile -File tests/azahar.ps1 -Number 020
 ```
 
 The script verifies the pinned core download and runs a generated silent homebrew
-loop for 30 frames before creating a numbered preview under Builds. Open
+loop for 30 frames twice, exiting fully between runs. It checks virtual controls,
+focus loss, touch coordinates and reuse of the Azahar configuration path.
+This does not verify in-game saves. Replace 020 with an unused number when rebuilding.
+
+Open
 **ROMGarden.3DS.exe** and select local .3dsx homebrew or a decrypted .cci or
 .3ds cartridge image. Only homebrew startup has been tested. Try a base game
 first. Mod folders and ZIP archives cannot be opened by the preview.
 
-Use I/J/K/L or the left stick for the Circle Pad, arrows for the D-pad,
-Z/X/C/V for A/B/X/Y, A/S for L/R, Enter for Start and Backspace for Select.
-Click the lower screen for touch. Esc closes the preview. It uses software
+| Action | Keyboard or mouse | Controller |
+| --- | --- | --- |
+| Circle Pad | I / J / K / L | Left stick |
+| C-stick | T / F / G / H | Right stick |
+| D-pad | Arrow keys | D-pad |
+| A / B / X / Y | Z / X / C / V | Face buttons using the detected controller layout |
+| L / R | A / S | Shoulder buttons |
+| ZL / ZR | Q / W | Left and right triggers |
+| Start / Select | Enter / Backspace | Start and Select equivalents |
+| Touch | Click the lower screen | Use the mouse |
+| Exit | Esc | Use the keyboard |
+
+### First game test
+
+1. Open the unmodified base game. Check both screens and listen for audio.
+2. Try the controls, including the edges of the touch screen. Switch away from the window and check that input stops.
+3. Save in-game somewhere recognizable. Exit with Esc and reopen the same game from the same preview folder.
+4. Choose Continue and confirm the location. Keep the preview's profile folder with the executable.
+
+The preview uses software
 rendering and a separate local profile folder. Audio, controls, game compatibility,
 save persistence and offline operation still need full playtesting. There is no
 library integration, settings overlay, profile switching or save state UI yet.

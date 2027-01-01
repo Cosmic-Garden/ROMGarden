@@ -27,13 +27,20 @@ if ((Get-FileHash -LiteralPath $dll).Hash -ne '14cc293cc87ae70a0246338c36e6558c4
 $exe = Join-Path $stage 'ROMGarden.3DS.exe'
 Copy-Item -LiteralPath "$root/build/Release/azahar_probe.exe" -Destination $exe
 Copy-Item -LiteralPath "$root/build/Release/SDL3.dll" -Destination $stage
-$test = Start-Process -FilePath $exe -ArgumentList '--smoke' -WorkingDirectory $stage -WindowStyle Hidden -PassThru -RedirectStandardOutput "$stage/result.txt" -RedirectStandardError "$stage/error.txt"
-# Retain the process handle so Windows PowerShell can read the exit code.
-$null = $test.Handle
-if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Azahar test timed out.' }
-$test.WaitForExit()
-Get-Content -LiteralPath "$stage/result.txt","$stage/error.txt"
-if ($test.ExitCode -ne 0) { throw 'Azahar test failed.' }
+foreach ($run in 1,2) {
+    $test = Start-Process -FilePath $exe -ArgumentList '--smoke' -WorkingDirectory $stage -WindowStyle Hidden -PassThru -RedirectStandardOutput "$stage/result-$run.txt" -RedirectStandardError "$stage/error-$run.txt"
+    # Retain the process handle so Windows PowerShell can read the exit code.
+    $null = $test.Handle
+    if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Azahar test timed out.' }
+    $test.WaitForExit()
+    Get-Content -LiteralPath "$stage/result-$run.txt","$stage/error-$run.txt"
+    if ($test.ExitCode -ne 0) { throw 'Azahar test failed.' }
+    # The homebrew loop does not write a game save. Check the core's own storage.
+    $config = @(Get-ChildItem -LiteralPath "$stage/profile/Azahar/nand" -Recurse -File -Filter config)
+    if ($config.Count -ne 1 -or !$config[0].Length) { throw 'Missing Azahar profile configuration.' }
+    if ($run -eq 1) { $first = $config[0].FullName }
+    elseif ($config[0].FullName -ne $first) { throw 'Azahar profile changed after restart.' }
+}
 [IO.Directory]::CreateDirectory($builds) | Out-Null
 New-Item -ItemType Directory -Path $destination | Out-Null
 Copy-Item -LiteralPath $exe,$dll,"$stage/SDL3.dll" -Destination $destination
