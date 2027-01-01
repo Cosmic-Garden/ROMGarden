@@ -401,6 +401,20 @@ struct Player : Host {
                 exitArmed = exitHeld = false;
             }
             if (SDL_GetKeyboardFocus() != window) continue;
+            if (menu.active && menu.page==Menu::Home && !menu.speedMenu &&
+                ((e.type==SDL_EVENT_MOUSE_MOTION && (e.motion.xrel || e.motion.yrel)) ||
+                 (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button==SDL_BUTTON_LEFT))) {
+                const bool click=e.type==SDL_EVENT_MOUSE_BUTTON_DOWN;
+                int w,h,pw,ph;
+                if (SDL_GetWindowSize(window,&w,&h) && w>0 && h>0 && SDL_GetRenderOutputSize(renderer,&pw,&ph)) {
+                    int old=menu.draft.volume;
+                    bool muted=menu.draft.muted;
+                    if (menu.pointHome((click ? e.button.x : e.motion.x)*pw/w,
+                                       (click ? e.button.y : e.motion.y)*ph/h,click)) resume();
+                    else if (old!=menu.draft.volume || muted!=menu.draft.muted) previewVolume();
+                }
+                continue;
+            }
             if (menu.active && menu.pending == SaveAction::ImportSave &&
                 (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                  (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && pad && e.gaxis.which == SDL_GetGamepadID(pad))))

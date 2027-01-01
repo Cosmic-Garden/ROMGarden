@@ -156,7 +156,7 @@ ROMGarden includes melonDS DS 1.4.0 (`Cores/melondsds_libretro.dll`). If you use
 
 Import a local uncompressed **.nds** file, place it beside the executables, or open it directly with the Player. Choose **NDS** in the platform filter. Both 256×192 screens appear vertically by default. With the mouse, click and drag on the lower screen. On DualSense, aim with the right stick and press L2 to touch. Leave L2 unassigned to other actions to use the stylus. DS X and Y default to C and V on the keyboard or Triangle and Square on DualSense. Remap them under Keyboard or Gamepad. The DS Player uses **Config/player-nds.json** to keep your existing bindings intact.
 
-In Settings, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
+In the v1.3.0 preview choose **Layout** on the pause screen. For the screen gap, open **More settings**. In v1.2.9, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
 
 Hold **F3** on the keyboard to simulate blowing into the DS microphone. The Player never opens a real microphone. Existing key bindings take priority over F2 and F3. Under **Saves → Cheat codes**, enter Action Replay lines of 16 hex digits each, separated by newlines or `+`. They run together as one group when enabled for the session. Back up first. Actual code effects and microphone reactions need game-specific testing.
 
@@ -197,6 +197,8 @@ The pause menu and startup popup use SDL’s original pixel lettering. Windows G
 
 For four seconds at launch, a hint in the lower-right corner shows settings, exit and fast-forward shortcuts. It starts with controller prompts if a gamepad is connected, follows keyboard or gamepad button input and disappears on gameplay input. Disable **Show startup hints** on Playback to hide it on future launches.
 
+In the v1.3.0 preview the pause screen starts with **Resume** and **Saves and profiles**. Adjust volume with Left or Right, or select it to mute. Open **Controls** to remap buttons or **More settings** for the full tabs. Esc or Circle returns from a tab to the pause screen. Select Resume to apply changes. The 3DS preview plays a short volume sample too.
+
 Open Settings during gameplay to pause the game. Prompts follow the last input. Closing the window discards unapplied settings.
 
 | Action | Keyboard | DualSense |
@@ -205,7 +207,7 @@ Open Settings during gameplay to pause the game. Prompts follow the last input. 
 | Previous / next tab | Shift+Tab / Tab | L1 / R1 |
 | Move or adjust | Arrow keys | D-pad or left stick |
 | Select | Enter | Cross |
-| Save and exit Settings | Esc | Circle |
+| Back or resume | Esc | Circle |
 
 Save in-game before exiting. Closing the Player only writes existing save RAM.
 

@@ -200,6 +200,8 @@ void exercise(const fs::path& file) {
     EXPECT(SDL_GetGamepadButtonLabelForType(controls::glyphType(Layout::Nintendo),perPad.buttons[A]) == SDL_GAMEPAD_BUTTON_LABEL_A);
     Menu nintendo;
     nintendo.open(perPad);
+    nintendo.handle(button(SDL_GAMEPAD_BUTTON_DPAD_DOWN));
+    nintendo.handle(button(SDL_GAMEPAD_BUTTON_EAST));
     nintendo.handle(button(SDL_GAMEPAD_BUTTON_EAST));
     EXPECT(nintendo.pending == SaveAction::Store);
     nintendo.handle(button(SDL_GAMEPAD_BUTTON_SOUTH));
@@ -233,6 +235,19 @@ void exercise(const fs::path& file) {
     EXPECT(!p.penDown);
     Menu displayMenu;
     displayMenu.open(nds);
+    check(displayMenu.draw(p.renderer,nullptr));
+    displayMenu.panelBounds={0,0,480,344};
+    displayMenu.pointHome(440,36+24*2+8,true);
+    EXPECT(displayMenu.draft.volume==nds.volume+5);
+    displayMenu.pointHome(440,36+24*5+8,true);
+    EXPECT(displayMenu.draft.screens.layout==1);
+    displayMenu.handle(key(SDL_SCANCODE_LEFT));
+    EXPECT(displayMenu.draft.screens.layout==0);
+    displayMenu.handle(key(SDL_SCANCODE_UP));
+    displayMenu.handle(key(SDL_SCANCODE_RETURN));
+    EXPECT(displayMenu.speedMenu);
+    displayMenu.handle(key(SDL_SCANCODE_ESCAPE));
+    EXPECT(!displayMenu.speedMenu);
     displayMenu.handle(key(SDL_SCANCODE_TAB));
     for (int i=0;i<12;++i) displayMenu.handle(key(SDL_SCANCODE_DOWN));
     displayMenu.handle(key(SDL_SCANCODE_RIGHT));
@@ -315,6 +330,10 @@ void exercise(const fs::path& file) {
     EXPECT(close.quit);
     Menu saves;
     saves.open(p.settings);
+    EXPECT(saves.page==Menu::Home && saves.row==0);
+    check(saves.draw(p.renderer,nullptr));
+    saves.handle(key(SDL_SCANCODE_DOWN));
+    saves.handle(key(SDL_SCANCODE_RETURN));
     saves.names[1] = "First";
     saves.stateTimes.fill("Empty");
     EXPECT(saves.page == 3 && saves.target == 1);
@@ -505,6 +524,8 @@ void exercise(const fs::path& file) {
     menu.handle(key(SDL_SCANCODE_F10));
     EXPECT(menu.draft.exitKey == SDL_SCANCODE_F10 && menu.draft.exitPad == Settings::rightTrigger);
     EXPECT(menu.draft.speedPad == Settings::leftTrigger);
+    EXPECT(!menu.handle(key(SDL_SCANCODE_ESCAPE)));
+    EXPECT(menu.page==Menu::Home);
     EXPECT(menu.handle(key(SDL_SCANCODE_ESCAPE)));
     p.width = 240;
     p.height = 160;
@@ -800,6 +821,9 @@ void switchProfiles(const fs::path& root, bool benchmark) {
         session.core->run();
         session.save->flush(session.core->saveRam());
         menu.open(p.settings);
+        EXPECT(menu.page == Menu::Home);
+        menu.handle(key(SDL_SCANCODE_DOWN));
+        menu.handle(key(SDL_SCANCODE_RETURN));
         EXPECT(menu.page == 3);
         session.refresh = true;
         session.processMenu();

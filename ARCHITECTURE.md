@@ -30,6 +30,8 @@ In v0.3.0 settings opens on the leftmost Saves tab. A profile switch requires a 
 
 ## Visual direction
 
+Future idea: a custom ROMGarden mouse cursor. Decide its appearance and scope in a later milestone.
+
 The library executable, window and tray share a mint pixel sprout with a gold star. The standalone Player executable uses a cartridge with the same sprout. The checked-in Windows icons can be regenerated with `python assets/icons.py`. Normal builds use the ICO files directly.
 
 In v0.8.0 managed game.json stores optional relative cover and icon filenames. Loose ROMs can use a matching .icon.png and PNG or JPEG cover. As of v1.1.0, grid and list thumbnails use the cover. Running games and new shortcuts use the icon. Each falls back independently to a sprout. The Player resolves local files independently with Windows GDI+ and caches shortcut icons by rendered pixels. Changing artwork leaves existing links and previous image copies intact.
