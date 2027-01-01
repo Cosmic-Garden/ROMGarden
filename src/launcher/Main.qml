@@ -659,7 +659,7 @@ Rectangle {
         TextInput {
             id: input
             anchors.left: parent.left; anchors.leftMargin: 12
-            anchors.right: parent.right; anchors.rightMargin: 34
+            anchors.right: reset.left
             anchors.verticalCenter: parent.verticalCenter
             color: root.colors.text; clip: true
             font.family: "Segoe UI"; selectionColor: root.mint; selectedTextColor: root.colors.background; font.pixelSize: 15; selectByMouse: true
@@ -668,12 +668,6 @@ Rectangle {
             Keys.onReturnPressed: event => { event.accepted = true; root.forceActiveFocus() }
             Keys.onEnterPressed: event => { event.accepted = true; root.forceActiveFocus() }
         }
-        Label {
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            width: 32; horizontalAlignment: Text.AlignHCenter
-            color: reset.containsMouse && input.text ? root.mint : root.quiet
-            text: input.text ? "×" : "/"; font.pixelSize: input.text ? 21 : 15
-        }
         MouseArea {
             anchors.fill: parent; z: -1
             cursorShape: Qt.IBeamCursor
@@ -681,7 +675,21 @@ Rectangle {
         }
         MouseArea {
             id: reset
-            anchors.right: parent.right; width: 32; height: parent.height
+            anchors.right: parent.right; width: parent.height; height: parent.height
+            Label {
+                anchors.centerIn: parent; visible: !input.text
+                text: "/"; color: root.quiet
+            }
+            Repeater {
+                model: input.text ? 2 : 0
+                Rectangle {
+                    required property int index
+                    anchors.centerIn: parent
+                    width: 14; height: 2; radius: 1; rotation: index ? 45 : -45
+                    antialiasing: true
+                    color: reset.containsMouse ? root.mint : root.quiet
+                }
+            }
             hoverEnabled: true; cursorShape: Qt.PointingHandCursor
             onClicked: { if (input.text) input.clear(); else box.begin() }
         }
