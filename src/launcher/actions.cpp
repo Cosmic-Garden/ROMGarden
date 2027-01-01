@@ -118,7 +118,7 @@ QString coverFor(const QString& rom) {
 
 QString summary(const library::Rom& rom) {
     return QString("%1   /   %2 bytes   /   SHA-256 %3...").arg(rom.platform)
-        .arg(rom.data.size()).arg(rom.sha.left(12));
+        .arg(rom.source.isEmpty() ? rom.data.size() : rom.sourceSize).arg(rom.sha.left(12));
 }
 }
 
@@ -136,13 +136,14 @@ bool Actions::importOne(const QString& source, const QString& patch) {
     if (!QFileInfo(icon).isFile()) icon.clear();
     auto warning = catalog.duplicate(title,rom.sha);
     auto prompt = title + "\n" + summary(rom) + "\n\n";
+    if (rom.platform == "3DS") prompt += "Experimental 3DS support. Use decrypted images. Compatibility is checked on launch.\n";
     if (!patch.isEmpty()) prompt += "Patch applied to a copy. IPS has no built-in checksum.\n";
     if (!cover.isEmpty()) prompt += "Copy matching artwork: " + QFileInfo(cover).fileName() + "\n";
     if (!icon.isEmpty()) prompt += "Copy game icon: " + QFileInfo(icon).fileName() + "\n";
     if (!warning.isEmpty()) prompt += warning + "\n";
     if (!confirm("Import game",prompt + "Create a separate library copy and keep the original files?")) return false;
     bool copy = false;
-    if (root.exists("Data/"+rom.sha+"/Profiles")) {
+    if (rom.platform != "3DS" && root.exists("Data/"+rom.sha+"/Profiles")) {
         auto answer = QMessageBox::question(nullptr,"Existing progress",
             "Copy matching Player profiles, saves and states? Choose No to start fresh.",
             QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Cancel);
@@ -191,6 +192,8 @@ bool Actions::manage(const QString& action, const QString& id) {
         throw std::runtime_error("Game changed. Refresh the library.");
     if (action == "screenshots") return screenshots(game.dataPath());
     auto title = game.meta["title"].toString();
+    if (library::is3ds(file) && (action == "rollback" || action == "update" || action == "patch"))
+        throw std::runtime_error("3DS version changes are unavailable in this preview.");
     if (action == "rollback") {
         auto history = game.meta["history"].toArray();
         if (history.isEmpty()) throw std::runtime_error("No earlier versions are available yet.");
@@ -252,8 +255,10 @@ bool Actions::run(QString action, QString id, QUrl dropped) {
         if (action == "folder" || QFileInfo(input).isDir()) {
             if (input.isEmpty()) input = QFileDialog::getExistingDirectory(nullptr,"Scan ROM folder");
             if (input.isEmpty()) return false;
-            auto files = QDir(input).entryInfoList({"*.gb","*.gbc","*.gba","*.nds"},QDir::Files | QDir::NoSymLinks);
-            if (files.isEmpty()) throw std::runtime_error("No GB, GBC, GBA or DS files in this folder.");
+            QStringList filters{"*.gb","*.gbc","*.gba","*.nds"};
+            if (library::has3dsPreview()) filters << "*.cci" << "*.3ds" << "*.3dsx";
+            auto files = QDir(input).entryInfoList(filters,QDir::Files | QDir::NoSymLinks);
+            if (files.isEmpty()) throw std::runtime_error("No supported games in this folder.");
             if (!confirm("Scan folder",QString("Review %1 games individually? Cancel any import to stop.").arg(files.size())))
                 return false;
             bool changed = false;
@@ -268,7 +273,8 @@ bool Actions::run(QString action, QString id, QUrl dropped) {
             if (input.isEmpty()) return false;
             return importOne(QFileDialog::getOpenFileName(nullptr,"Choose original base ROM",{},roms),input);
         }
-        if (input.isEmpty()) input = QFileDialog::getOpenFileName(nullptr,"Import game",{},roms);
+        if (input.isEmpty()) input = QFileDialog::getOpenFileName(nullptr,"Import game",{},
+            library::has3dsPreview() ? "Games (*.gb *.gbc *.gba *.nds *.3dsx *.cci *.3ds)" : roms);
         return importOne(input,{});
     } catch (const std::exception& e) {
         QMessageBox::warning(nullptr,"ROMGarden",QString::fromUtf8(e.what()));

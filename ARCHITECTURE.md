@@ -166,7 +166,11 @@ The 3DS probe is excluded from normal builds and packaging. Its adapter passes
 a full path to the core and uses software XRGB8888 frames with the top screen
 above the centered bottom screen. Azahar writes a filesystem under a separate
 profile directory. Do not use the cartridge RAM save path for these files.
-Before integration, verify persistent saves, offline behavior, controller and
+The separate preview library imports managed 3DS copies only when the preview
+executable and core are installed together. Keep the deep Azahar filesystem
+at the entry root and session records in the default profile. Disable ROM
+updates, rollback and patching for 3DS until recovery covers this storage.
+Before distribution, verify persistent saves, offline behavior, controller and
 touch input, audio, rendering performance and source redistribution. Evaluate
 mod overlays only after confirming that the corresponding base game works.
 

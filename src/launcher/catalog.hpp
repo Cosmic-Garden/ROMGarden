@@ -15,6 +15,7 @@ public:
     ~Catalog() override;
     QVariantList games() const { return results; }
     QString status() const { return message; }
+    Q_INVOKABLE bool has3dsPreview() const;
     Q_INVOKABLE QVariantList themesList() const;
     Q_INVOKABLE int themeIndex() const;
     Q_INVOKABLE bool saveTheme(int index);

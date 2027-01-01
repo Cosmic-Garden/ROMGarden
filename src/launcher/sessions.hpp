@@ -1,5 +1,6 @@
 #pragma once
 #include "catalog.hpp"
+#include "library.hpp"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QMenu>
@@ -112,6 +113,7 @@ class Sessions : public QObject {
         }
         if (crashed) {
             view.restore();
+            if (testing) { qWarning("Player process failed"); return; }
             QMessageBox::warning(nullptr,"ROMGarden","The Player closed unexpectedly. Unsaved progress may be lost.");
         }
     }
@@ -165,6 +167,11 @@ public:
             return;
         }
         const QDir root(QCoreApplication::applicationDirPath());
+        const bool threeDS = library::is3ds(file);
+        if (threeDS && !library::has3dsPreview()) {
+            QMessageBox::warning(nullptr,"ROMGarden","Open this game in the separate 3DS preview build.");
+            return;
+        }
         auto key = "Local\\ROMGarden.Ready." + QUuid::createUuid().toString(QUuid::WithoutBraces);
         HANDLE ready = CreateEventW(nullptr,TRUE,FALSE,key.toStdWString().c_str());
         if (!ready) {
@@ -172,7 +179,7 @@ public:
             return;
         }
         QProcess player;
-        player.setProgram(root.filePath("ROMGarden.Player.exe"));
+        player.setProgram(root.filePath(threeDS ? "ROMGarden.3DS.exe" : "ROMGarden.Player.exe"));
         player.setWorkingDirectory(root.absolutePath());
         QStringList args{QFileInfo(file).absoluteFilePath()};
         if (testing) args << "--smoke";
@@ -189,7 +196,7 @@ public:
         // Detached ownership keeps games alive when the library exits.
         if (!player.startDetached(&pid)) {
             CloseHandle(ready);
-            QMessageBox::warning(nullptr,"ROMGarden","Cannot start ROMGarden.Player.exe. Check the portable installation.");
+            QMessageBox::warning(nullptr,"ROMGarden","Cannot start " + QFileInfo(player.program()).fileName() + ". Check the portable installation.");
             return;
         }
         HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,FALSE,DWORD(pid));

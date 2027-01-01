@@ -115,6 +115,8 @@ Rectangle {
     property bool managed: !!game && game.source === "Managed"
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
         importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
+        managed && game.platform === "3DS" ? [["Play (3DS preview)","play"],["Play history","history"],["Show active ROM","show"],
+                   ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]] :
         managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
                    :
@@ -145,7 +147,7 @@ Rectangle {
     onDetailsChanged: { choice = 0; if (!details) { history = null; removalId = ""; artwork = false } }
     onGameChanged: if (removing && (!game || game.id !== removalId)) dismiss()
     onImportingChanged: choice = 0
-    property var systems: ["All platforms", "GB", "GBC", "GBA", "NDS"]
+    readonly property var systems: catalog.has3dsPreview() ? ["All platforms", "GB", "GBC", "GBA", "NDS", "3DS"] : ["All platforms", "GB", "GBC", "GBA", "NDS"]
     property var game: grid.currentItem ? grid.currentItem.modelData : null
     function selectId(id) {
         let i = catalog.games.findIndex(row => row.id === id)

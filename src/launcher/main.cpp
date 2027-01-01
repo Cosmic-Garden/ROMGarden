@@ -263,6 +263,62 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        if (app.arguments().contains("--library-3ds")) {
+            // Use a disposable managed copy of the same idle ARM program as the standalone probe.
+            try {
+                QTemporaryDir source;
+                if (!source.isValid() || !library::has3dsPreview()) { app.exit(20); return; }
+                QFile fixture(source.filePath("Garden Test.3dsx"));
+                constexpr uint32_t words[]{0x58534433,0x00080020,0,0,4,0,0,0,0,0,0,0,0,0,0xeafffffe};
+                if (!fixture.open(QIODevice::WriteOnly) ||
+                    fixture.write(reinterpret_cast<const char*>(words),sizeof(words)) != sizeof(words)) {
+                    app.exit(21); return;
+                }
+                fixture.close();
+                const auto rom = library::inspect(fixture.fileName());
+                const auto game = library::importRom(QDir(temp->path()),rom,"Garden Test",{},false);
+                const auto id = "game:" + game.meta["id"].toString();
+                if (!rom.data.isEmpty() || !catalog.addImported(game) || !catalog.rebuild()) {
+                    app.exit(22); return;
+                }
+                key(Qt::Key_P);
+                key(Qt::Key_Up);
+                key(Qt::Key_Return);
+                QCoreApplication::processEvents();
+                if (catalog.games().size() != 1 || catalog.games().first().toMap()["id"] != id ||
+                    catalog.contentHash(id) != rom.sha) { app.exit(23); return; }
+                for (int run = 1; run <= 2; ++run) {
+                    key(Qt::Key_Return);
+                    if (!view.rootObject()->property("details").toBool()) { app.exit(24); return; }
+                    if (preview) view.grabWindow().save("3ds-menu.png");
+                    QEventLoop wait;
+                    bool hidden = false;
+                    QObject::connect(&view,&QWindow::visibleChanged,&wait,[&](bool shown) {
+                        if (!shown) hidden = true;
+                        else if (hidden) wait.quit();
+                    });
+                    QTimer::singleShot(30000,&wait,&QEventLoop::quit);
+                    key(Qt::Key_Return);
+                    wait.exec();
+                    if (!hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
+                        !game.dir.exists("Azahar/nand")) {
+                        app.exit(25); return;
+                    }
+                }
+                catalog.removeGame(id);
+                int skipped = 0;
+                const auto removed = library::scanRemoved(QDir(temp->path()),skipped);
+                if (skipped || removed.size() != 1) { app.exit(26); return; }
+                library::restoreRemoved(QDir(temp->path()),removed.first());
+                ok &= catalog.rebuild() && game.dir.exists("Azahar/nand") && catalog.history(id)["count"].toInt() == 2 &&
+                      library::inspect(fixture.fileName()).sha == rom.sha;
+                app.exit(ok ? 0 : 27);
+            } catch (const std::exception& error) {
+                qWarning("%s",error.what());
+                app.exit(28);
+            }
+            return;
+        }
         auto themePanel = view.rootObject()->findChild<QQuickItem*>("themePanel");
         if (!themePanel) { app.exit(18); return; }
         key(Qt::Key_F1);

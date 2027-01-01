@@ -392,9 +392,32 @@ void purgeRemoved(const QDir& root, const QList<Removed>& items) {
     }
 }
 
+bool is3ds(const QString& path) {
+    const auto ext = QFileInfo(path).suffix().toLower();
+    return ext == "3dsx" || ext == "cci" || ext == "3ds";
+}
+
+bool has3dsPreview() {
+    const QDir app(QCoreApplication::applicationDirPath());
+    return QFileInfo(app,"ROMGarden.3DS.exe").isFile() && QFileInfo(app,"azahar_libretro.dll").isFile();
+}
+
 Rom inspect(const QString& path, const QString& patchPath) {
     QFileInfo info(path);
     auto type = info.suffix().toUpper();
+    if (is3ds(path)) {
+        check(has3dsPreview(), "Open the separate 3DS preview library to import this game.");
+        check(patchPath.isEmpty(), "3DS patching is not supported.");
+        plain(path);
+        QFile input(path);
+        check(info.isFile() && info.size() <= 8LL*1024*1024*1024 && input.open(QIODevice::ReadOnly),
+              "Choose a readable 3DS image up to 8 GiB.");
+        const auto header = input.read(512);
+        check(type == "3DSX" ? header.size() >= 32 && header.startsWith("3DSX")
+                             : header.size() == 512 && header.mid(256,4) == "NCSD",
+              "Choose a .3dsx homebrew file or a decrypted .cci or .3ds cartridge image.");
+        return {{},info.fileName(),fileHash(path),"3DS",0,info.absoluteFilePath(),info.size()};
+    }
     const bool ds = type == "NDS";
     check(ds || type == "GB" || type == "GBC" || type == "GBA", "Choose a GB, GBC, GBA or NDS ROM.");
     auto bytes = read(path,ds ? patch::dsLimit : patch::limit);
@@ -421,17 +444,28 @@ Rom inspect(const QString& path, const QString& patchPath) {
 
 Entry importRom(const QDir& root, const Rom& rom, const QString& title,
                 const QString& cover, bool copyProgress, const QString& icon) {
-    check(!title.trimmed().isEmpty() && simple(rom.file) && digest(rom.data) == rom.sha);
+    const bool streamed = rom.platform == "3DS";
+    check(!title.trimmed().isEmpty() && simple(rom.file));
+    if (streamed) {
+        check(!copyProgress && is3ds(rom.file) && QFileInfo(rom.source).size() == rom.sourceSize);
+        plain(rom.source);
+    } else check(digest(rom.data) == rom.sha);
     auto library = subdir(root,"Library");
     auto id = uuid();
     auto label = title.trimmed().left(42).replace(QRegularExpression("[^a-zA-Z0-9 _-]"),"_");
+    // Azahar builds a long SD card tree under the managed directory.
+    // Preserve the full display title in game.json.
+    if (streamed) label.truncate(18);
     QString name = label + " - " + id.left(8);
     QTemporaryDir temp(library.filePath(".import-XXXXXX"));
     check(temp.isValid());
     Entry game{QDir(temp.path()),{{"format",1},{"id",id},{"revision",uuid()},
         {"title",title.trimmed()},{"rom",rom.file},{"sha256",rom.sha},{"history",QJsonArray{}}}};
     check(game.dir.mkpath("Game/"+game.revision()));
-    verified(game.romPath(),rom.data);
+    if (streamed) {
+        check(QFile::copy(rom.source,game.romPath()), "Could not copy the 3DS game. Check free space.");
+        check(fileHash(game.romPath()) == rom.sha, "3DS copy verification failed. Import cancelled.");
+    } else verified(game.romPath(),rom.data);
     copyArtwork(game,cover,"cover");
     copyArtwork(game,icon,"icon");
     if (copyProgress) {
@@ -448,6 +482,7 @@ Entry importRom(const QDir& root, const Rom& rom, const QString& title,
 }
 
 Entry update(const Entry& game, const Rom& rom) {
+    check(!is3ds(game.romPath()), "3DS game replacement is unavailable in this preview.");
     GameLock lock(game.dir.filesystemAbsolutePath(),true);
     current(game);
     check(QFileInfo(game.romPath()).suffix().toUpper() == rom.platform, "Choose the same platform.");

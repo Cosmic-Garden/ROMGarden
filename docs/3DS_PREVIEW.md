@@ -8,19 +8,32 @@ The preview is for local evaluation. Keep it separate from existing games and pr
 After configuring the build using the [Windows build guide](BUILDING.md), choose an unused three-digit number.
 
 ```powershell
+cmake --build build --config Release
 cmake --build build --config Release --target azahar_probe
-powershell -NoProfile -File tests/azahar.ps1 -Number 020
+cpack --config build/CPackConfig.cmake -C Release -B build/portable-3ds
+powershell -NoProfile -File tests/azahar.ps1 -Number 021 -ArchiveDirectory build/portable-3ds
 ```
 
 The script verifies the pinned core download and runs a generated silent homebrew
 loop for 30 frames twice, exiting fully between runs. It checks virtual controls,
 focus loss, touch coordinates and reuse of the Azahar configuration path.
-This does not verify in-game saves. Replace 020 with an unused number when rebuilding.
+With an archive directory it also verifies the portable ZIP and tests the library
+with a temporary game, including two launches, play history and Recycle Bin restore.
+This does not verify in-game saves. Replace 021 with an unused number when rebuilding.
 
-Open
-**ROMGarden.3DS.exe** and select local .3dsx homebrew or a decrypted .cci or
-.3ds cartridge image. Only homebrew startup has been tested. Try a base game
-first. Mod folders and ZIP archives cannot be opened by the preview.
+### Import through the preview library
+
+Open **ROMGarden.exe** in the new preview folder. Choose **+ > Import ROM**,
+or drop a local .3dsx homebrew file or decrypted .cci or .3ds cartridge image.
+The import checks the header, copies the game and verifies its checksum. Allow
+space for the full copy. Compatibility is checked when the game starts.
+Select **3DS** in the platform filter and choose **Play (3DS preview)**.
+
+Each managed copy has its own Azahar folder inside its library entry. Back up
+the entire entry with the game closed. Restoring from the Recycle Bin keeps
+this folder. Permanent deletion removes it. Standalone **ROMGarden.3DS.exe**
+uses a separate profile for external files. ZIPs, CIA packages, updates,
+patching and mod folders are not supported in the 3DS preview.
 
 | Action | Keyboard or mouse | Controller |
 | --- | --- | --- |
@@ -39,9 +52,8 @@ first. Mod folders and ZIP archives cannot be opened by the preview.
 1. Open the unmodified base game. Check both screens and listen for audio.
 2. Try the controls, including the edges of the touch screen. Switch away from the window and check that input stops.
 3. Save in-game somewhere recognizable. Exit with Esc and reopen the same game from the same preview folder.
-4. Choose Continue and confirm the location. Keep the preview's profile folder with the executable.
+4. Choose Continue and confirm the location. In the library, check Play history for both sessions.
 
-The preview uses software
-rendering and a separate local profile folder. Audio, controls, game compatibility,
+The preview uses software rendering. Audio, controls, game compatibility,
 save persistence and offline operation still need full playtesting. There is no
-library integration, settings overlay, profile switching or save state UI yet.
+3DS settings overlay, profile switching or save state UI yet.

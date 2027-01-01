@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Local developer preview only. Run after building the azahar_probe target.
-param([Parameter(Mandatory)][ValidatePattern('^\d{3}$')][string]$Number)
+param([Parameter(Mandatory)][ValidatePattern('^\d{3}$')][string]$Number, [string]$ArchiveDirectory)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path $PSScriptRoot -Parent
@@ -41,7 +41,33 @@ foreach ($run in 1,2) {
     if ($run -eq 1) { $first = $config[0].FullName }
     elseif ($config[0].FullName -ne $first) { throw 'Azahar profile changed after restart.' }
 }
+$preview = Join-Path $stage 'library'
+if ($ArchiveDirectory) {
+    & "$PSScriptRoot/unpack.ps1" $ArchiveDirectory $preview
+    Copy-Item -LiteralPath $exe,$dll -Destination $preview
+    $savedPlatform = $env:QT_QPA_PLATFORM
+    $savedBackend = $env:QT_QUICK_BACKEND
+    $savedFonts = $env:QT_QPA_FONTDIR
+    try {
+        $env:QT_QPA_PLATFORM = 'offscreen'
+        $env:QT_QUICK_BACKEND = 'software'
+        $env:QT_QPA_FONTDIR = "$env:SystemRoot/Fonts"
+        $launcher = Start-Process -FilePath "$preview/ROMGarden.exe" -ArgumentList '--smoke','--library-3ds','--preview' -WorkingDirectory $stage -WindowStyle Hidden -PassThru -RedirectStandardOutput "$stage/launcher.txt" -RedirectStandardError "$stage/launcher-error.txt"
+        $null = $launcher.Handle
+        if (!$launcher.WaitForExit(90000)) { $launcher.Kill(); throw '3DS library test timed out.' }
+        $launcher.WaitForExit()
+        Get-Content -LiteralPath "$stage/launcher.txt","$stage/launcher-error.txt"
+        if ($launcher.ExitCode -ne 0) { throw "3DS library test failed ($($launcher.ExitCode))." }
+    } finally {
+        $env:QT_QPA_PLATFORM = $savedPlatform
+        $env:QT_QUICK_BACKEND = $savedBackend
+        $env:QT_QPA_FONTDIR = $savedFonts
+    }
+    Write-Host '3DS library import, two launches, history, removal and restore passed.'
+} else {
+    New-Item -ItemType Directory -Path $preview | Out-Null
+    Copy-Item -LiteralPath $exe,$dll,"$stage/SDL3.dll" -Destination $preview
+}
 [IO.Directory]::CreateDirectory($builds) | Out-Null
-New-Item -ItemType Directory -Path $destination | Out-Null
-Copy-Item -LiteralPath $exe,$dll,"$stage/SDL3.dll" -Destination $destination
+[IO.Directory]::Move($preview,$destination)
 Write-Host "Local preview ready in $destination"

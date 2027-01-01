@@ -211,12 +211,14 @@ bool Catalog::scan() {
                 auto entry = library::load(dir);
                 file = entry.romPath();
                 data = entry.dataPath();
+                // The verified import digest avoids hashing multi-GB games on each refresh.
+                if (library::is3ds(file)) keys.insert("game:"+id,game["sha256"].toString());
                 QFileInfo active(entry.dataPath()+"/active.json");
                 if (active.exists()) stamp = active.lastModified();
             } catch (const std::exception&) { file.clear(); }
         }
         files.insert("game:"+id,file);
-        if (!file.isEmpty()) {
+        if (!file.isEmpty() && !library::is3ds(file)) {
             QFile src(file);
             QCryptographicHash hash(QCryptographicHash::Sha256);
             if (src.size() <= (platform(QFileInfo(file)) == "NDS" ? 512 : 32)*1024*1024 &&
@@ -224,7 +226,7 @@ bool Catalog::scan() {
                 keys.insert("game:"+id,QString::fromLatin1(hash.result().toHex()));
         }
         if (!add("game:" + id, game["title"].toString().trimmed(),
-                 platform(QFileInfo(rom)), art.isEmpty() ? QString{} : root.relativeFilePath(art),
+                 library::is3ds(rom) && source == "Managed" ? "3DS" : platform(QFileInfo(rom)), art.isEmpty() ? QString{} : root.relativeFilePath(art),
                  stamp.isValid() ? stamp.toMSecsSinceEpoch() : 0, source, !file.isEmpty(), QFileInfo(dir.absolutePath()).birthTime(),data))
             return false;
     }
@@ -284,7 +286,7 @@ bool Catalog::addImported(const library::Entry& entry) {
     q.addBindValue(id);
     q.addBindValue(title);
     q.addBindValue(folded(title));
-    q.addBindValue(platform(QFileInfo(file)));
+    q.addBindValue(library::is3ds(file) ? "3DS" : platform(QFileInfo(file)));
     q.addBindValue(cover.isEmpty() ? QString{} : root.relativeFilePath(cover));
     const auto stats = playStats(entry.dataPath());
     q.addBindValue(stats.last ? stats.last : (active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0));
@@ -308,6 +310,8 @@ QVariantMap Catalog::history(const QString& id) const {
     return {{"total",stats.total},{"count",stats.count},{"longest",stats.longest},
             {"rows",stats.rows.mid(0,10)}};
 }
+
+bool Catalog::has3dsPreview() const { return library::has3dsPreview(); }
 
 bool Catalog::rebuild() {
     const bool success = scan();
