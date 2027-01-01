@@ -275,6 +275,41 @@ int main(int argc, char** argv) {
             try {
                 QTemporaryDir source;
                 if (!source.isValid() || !library::has3dsPreview()) { app.exit(20); return; }
+                // Check the installer with a synthetic NCSD header in a separate library.
+                QTemporaryDir sandbox;
+                const QString titleId = "0004000000012300";
+                const auto variant = source.filePath("Variant");
+                const auto folder = variant+"/luma/titles/"+titleId;
+                QByteArray image(512,0);
+                image.replace(256,4,"NCSD");
+                image.replace(264,8,QByteArray::fromHex("0023010000000400"));
+                const auto file = source.filePath("Test.cci");
+                auto put = [](QString path, QByteArray bytes) {
+                    QFile f(path);
+                    return f.open(QIODevice::WriteOnly) && f.write(bytes)==bytes.size();
+                };
+                if (!sandbox.isValid() || !QDir().mkpath(folder+"/romfs/a/0") ||
+                    !put(file,image) || !put(folder+"/romfs/a/0/1","original") ||
+                    !put(folder+"/code.ips",QByteArray::fromHex("5041544348000001000141454f46"))) {
+                    app.exit(31); return;
+                }
+                auto modified = library::inspectMod(file,variant);
+                const auto installed = library::importRom(QDir(sandbox.path()),modified,"Modified",{},false);
+                const auto installedPath = "Azahar/load/mods/"+titleId;
+                if (modified.mod.files.size()!=2 || installed.meta["modTitleId"]!=titleId ||
+                    !installed.dir.exists(installedPath+"/romfs/a/0/1") ||
+                    !installed.dir.exists(installedPath+"/code.ips") ||
+                    !put(folder+"/romfs/a/0/1","changed")) { app.exit(32); return; }
+                try {
+                    library::importRom(QDir(sandbox.path()),modified,"Changed",{},false);
+                    app.exit(33); return;
+                } catch (const std::runtime_error&) {}
+                if (QDir(sandbox.filePath("Library")).entryList(QDir::Dirs|QDir::Hidden|QDir::NoDotAndDotDot).size()!=1 ||
+                    !put(file,image.replace(264,1,"X"))) { app.exit(34); return; }
+                try {
+                    library::inspectMod(file,variant);
+                    app.exit(35); return;
+                } catch (const std::runtime_error&) {}
                 QFile fixture(source.filePath("Garden Test.3dsx"));
                 constexpr uint32_t words[]{0x58534433,0x00080020,0,0,4,0,0,0,0,0,0,0,0,0,0xeafffffe};
                 if (!fixture.open(QIODevice::WriteOnly) ||

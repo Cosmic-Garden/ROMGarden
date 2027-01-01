@@ -18,6 +18,49 @@
 
 namespace fs = std::filesystem;
 
+// Azahar reads overlays relative to the active profile. Populate a new
+// profile once, without sharing NAND or overwriting existing mod folders.
+static void prepareMod(const fs::path& entry, const fs::path& profile, const std::string& id) {
+    if (id.size()!=16 || id.find_first_not_of("0123456789ABCDEF")!=std::string::npos)
+        throw std::runtime_error("Invalid mod title ID.");
+    auto checked = [](const fs::path& path) {
+        auto flags = GetFileAttributesW(path.c_str());
+        if (flags==INVALID_FILE_ATTRIBUTES || (flags & FILE_ATTRIBUTE_REPARSE_POINT))
+            throw std::runtime_error("Missing or linked 3DS mod files.");
+    };
+    auto source = storagePath(entry);
+    auto dest = storagePath(profile);
+    for (auto part : {"Azahar","load","mods",id.c_str()}) {
+        source /= part;
+        checked(source);
+    }
+    if (profile==entry) return;
+    fs::create_directory(dest);
+    checked(dest);
+    for (auto part : {"Azahar","load","mods"}) {
+        dest /= part;
+        fs::create_directory(dest);
+        checked(dest);
+    }
+    if (fs::exists(dest/id)) { checked(dest/id); return; }
+    const auto stage = dest / ("install-"+std::to_string(GetCurrentProcessId()));
+    if (!fs::create_directory(stage)) throw std::runtime_error("Cannot stage profile mod files.");
+    try {
+        for (const auto& file : fs::recursive_directory_iterator(source)) {
+            checked(file.path());
+            const auto target = stage / file.path().lexically_relative(source);
+            if (file.is_directory()) fs::create_directory(target);
+            else if (!file.is_regular_file() || !fs::copy_file(file.path(),target))
+                throw std::runtime_error("Cannot copy 3DS mod files for this profile.");
+        }
+        fs::rename(stage,dest/id);
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove_all(stage,ignored);
+        throw;
+    }
+}
+
 struct Probe final : Host {
     unsigned frames{}, width{}, height{};
     size_t samples{};
@@ -589,6 +632,8 @@ static int preview(int argc, wchar_t** argv) {
             if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
                 throw std::runtime_error("Unsupported linked Azahar folder.");
         }
+        if (game.contains("modTitleId"))
+            prepareMod(entry,host.azaharRoot,game.at("modTitleId").get<std::string>());
     } else if (_wgetenv(L"ROMGARDEN_READY")) {
         throw std::runtime_error("Import a managed 3DS game first.");
     }

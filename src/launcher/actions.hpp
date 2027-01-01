@@ -10,6 +10,7 @@ class Actions : public QObject {
     bool busy = false;
     QList<library::Removed> removed;
     bool importOne(const QString& source, const QString& patch);
+    bool installMod(const QString& source);
     bool manage(const QString& action, const QString& id);
 public:
     Actions(Catalog& catalog, QString folder) : catalog(catalog), root(folder) {}

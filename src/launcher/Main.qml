@@ -114,8 +114,8 @@ Rectangle {
     property int choice: 0
     property bool managed: !!game && game.source === "Managed"
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
-        importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
-        managed && game.platform === "3DS" ? [["Play","play"],["Play history","history"],["Show active ROM","show"],
+        importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]].concat(catalog.has3dsPreview() ? [["Install 3DS mod","mod"]] : []) :
+        managed && game.platform === "3DS" ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Install 3DS mod","mod"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]] :
         managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
@@ -785,7 +785,7 @@ Rectangle {
             case "folder": case "show": return ["","####","#...#####","#.......#","#########","#.......#","#.......#","#########"]
             case "update": return ["....#","...###","..#.#.#",".#..#..#","....#","....#","#.......#","#.......#","#########"]
             case "import": return ["....#","....#",".#..#..#","..#.#.#","...###","....#","#.......#","#.......#","#########"]
-            case "patched": case "patch": return [".....###","....#...#","...#.#..#","..#...##",".#..#.#","#.#..#","#..##","#..#",".##"]
+            case "mod": case "patched": case "patch": return [".....###","....#...#","...#.#..#","..#...##",".#..#.#","#.#..#","#..##","#..#",".##"]
             case "rollback": return ["","...#","..#",".#######","..#.....#","...#....#","........#","...#####"]
             case "rename": return ["......##",".....#.##","....#.#.#","...#...#","..#...#",".#...#",".##.#",".###","###..####"]
             case "art": return ["#########","#.......#","#.#.....#","#.....#.#","#....#.##","#..##...#","#.#.....#","##......#","#########"]
@@ -1663,7 +1663,7 @@ Rectangle {
             readonly property int actionWidth: width-actionX-24
             anchors.centerIn: parent
             width: split ? 720 : 526
-            height: split ? Math.max(418, 98 + step*root.commands.length) : root.removing ? 244 : 340
+            height: split ? Math.max(418, 98 + step*root.commands.length) : root.removing ? 244 : 202 + step*root.commands.length
             radius: 16; color: root.colors.panel; border.color: root.colors.edge
             MouseArea { anchors.fill: parent }
             Rectangle {

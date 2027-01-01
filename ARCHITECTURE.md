@@ -163,7 +163,7 @@ From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Play
 | v1.0.0 | Publish a stable portable Windows x64 build. |
 | v1.1.0 | Offline Nintendo DS gameplay with the melonDS DS 1.4.0 Libretro core. |
 | v1.2.0 | Per-game DS layouts, screen swap, simulated microphone, Action Replay and patch support. |
-| v1.3.0 | Package offline 3DS playback using a modified Azahar Libretro core. Provision replacement data locally, outside the ZIP. |
+| v1.3.0 | Package offline 3DS playback using a modified Azahar Libretro core. Provision replacement data locally, outside the ZIP. Install extracted, title-matched LayeredFS mods as independent entries. Each profile has its own overlay and saves. |
 
 The 3DS probe is excluded from normal builds and packaging. Its adapter passes
 a full path to the core and requests OpenGL 4.3 with an isolated framebuffer.

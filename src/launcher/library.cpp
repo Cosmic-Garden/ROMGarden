@@ -15,6 +15,7 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <algorithm>
 #include <filesystem>
 
 namespace library {
@@ -442,6 +443,53 @@ Rom inspect(const QString& path, const QString& patchPath) {
     return {bytes, info.fileName(), digest(bytes), type, capacity};
 }
 
+Rom inspectMod(const QString& source, const QString& folder) {
+    const auto type = QFileInfo(source).suffix().toLower();
+    check(type == "3ds" || type == "cci", "Choose a decrypted .3ds or .cci cartridge for this mod.");
+    plain(source);
+    QFile cartridge(source);
+    check(cartridge.open(QIODevice::ReadOnly) && cartridge.seek(256) && cartridge.read(4) == "NCSD"
+          && cartridge.seek(264), "Invalid cartridge header.");
+    auto id = cartridge.read(8);
+    std::reverse(id.begin(),id.end());
+    const auto title = QString::fromLatin1(id.toHex()).toUpper();
+    check(title.size() == 16 && title.startsWith("00040000"), "Missing 3DS application title ID.");
+
+    QDir dir(folder);
+    plain(dir.absolutePath());
+    for (const auto name : {"luma","titles","mods"}) {
+        if (dir.exists(name)) {
+            plain(dir.filePath(name));
+            check(dir.cd(name));
+        }
+    }
+    if (dir.exists(title)) {
+        plain(dir.filePath(title));
+        check(dir.cd(title));
+    }
+    check(!dir.dirName().compare(title,Qt::CaseInsensitive),
+          "No matching title ID. Choose one extracted variant containing luma/titles or the game's title ID folder.");
+    Mod mod{dir.absolutePath(),title};
+    if (dir.exists("romfs")) {
+        auto files = inventory(QDir(dir.filePath("romfs")));
+        for (auto it = files.begin(); it != files.end(); ++it)
+            mod.files.insert("romfs/"+it.key(),it.value());
+    }
+    if (dir.exists("code.ips")) {
+        const auto patch = read(dir.filePath("code.ips"),64*1024*1024);
+        check(patch.startsWith("PATCH") && patch.endsWith("EOF") && patch.size()>8,
+              "Invalid code.ips. Choose the original extracted mod folder.");
+        mod.files.insert("code.ips",digest(patch));
+    }
+    check(!dir.exists("code.bin") && !dir.exists("exefs") && !dir.exists("exheader.bin"),
+          "This mod requires unsupported executable replacements.");
+    check(!mod.files.isEmpty(), "This folder has no romfs files or code.ips.");
+    for (const auto& key : mod.files.keys()) mod.bytes += QFileInfo(dir.filePath(key)).size();
+    auto rom = inspect(source);
+    rom.mod = mod;
+    return rom;
+}
+
 Entry importRom(const QDir& root, const Rom& rom, const QString& title,
                 const QString& cover, bool copyProgress, const QString& icon) {
     const bool streamed = rom.platform == "3DS";
@@ -465,6 +513,22 @@ Entry importRom(const QDir& root, const Rom& rom, const QString& title,
     if (streamed) {
         check(QFile::copy(rom.source,game.romPath()), "Could not copy the 3DS game. Check free space.");
         check(fileHash(game.romPath()) == rom.sha, "3DS copy verification failed. Import cancelled.");
+        if (!rom.mod.folder.isEmpty()) {
+            const auto& mod = rom.mod;
+            check(QRegularExpression("^00040000[0-9A-F]{8}$").match(mod.titleId).hasMatch());
+            QDir dest(game.dir.filePath("Azahar/load/mods/"+mod.titleId));
+            QDir source(mod.folder);
+            for (auto it = mod.files.begin(); it != mod.files.end(); ++it) {
+                const auto key = it.key();
+                check((key == "code.ips" || key.startsWith("romfs/")) && QDir::cleanPath(key) == key
+                      && !key.contains(':') && !key.contains(QChar(92)));
+                plain(source.filePath(key));
+                check(dest.mkpath(QFileInfo(key).path()) && QFile::copy(source.filePath(key),dest.filePath(key)),
+                      "Could not copy mod files. Check permissions and free space.");
+            }
+            check(inventory(dest) == mod.files, "Mod files changed. Installation cancelled.");
+            game.meta["modTitleId"] = mod.titleId;
+        }
     } else verified(game.romPath(),rom.data);
     copyArtwork(game,cover,"cover");
     copyArtwork(game,icon,"icon");

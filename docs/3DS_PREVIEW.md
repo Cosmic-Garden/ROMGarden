@@ -51,8 +51,15 @@ accepts input again.
 Each managed copy has its own Azahar folder inside its library entry. Back up
 the entire entry with the game closed. Restoring from the Recycle Bin keeps
 this folder. Permanent deletion removes it. Standalone **ROMGarden.3DS.exe**
-uses a separate profile for external files. ZIPs, CIA packages, updates,
-patching and mod folders are not supported in the 3DS preview.
+uses a separate profile for external files. ZIPs, CIA packages and game updates are unsupported.
+
+## Install a 3DS mod
+
+1. Extract the mod. Open the original cartridge's card and choose **Install 3DS mod**. Alternatively choose **Import → Install 3DS mod** and pick a decrypted .3ds or .cci file.
+2. Choose one variant folder containing `luma/titles/<title ID>`, or select the 16-digit title ID folder directly. The installer checks the cartridge ID and copies `romfs` and/or `code.ips`. Keep the files together. Do not apply code.ips directly to the cartridge.
+3. Name the new game, review the space needed, then confirm. The original stays intact. Launch the new card and check for a change documented by the mod author.
+
+Use a trusted mod that matches your game revision. A matching ID alone cannot establish compatibility. Each installation uses a new cartridge copy and independent saves. Each additional profile copies the mod files on first use. Mods do not stack. To remove one, remove its separate game card.
 
 | Action | Keyboard or mouse | Controller |
 | --- | --- | --- |

@@ -159,6 +159,31 @@ bool Actions::importOne(const QString& source, const QString& patch) {
     return true;
 }
 
+bool Actions::installMod(const QString& source) {
+    if (source.isEmpty()) return false;
+    const auto folder = QFileDialog::getExistingDirectory(nullptr,
+        "Choose extracted 3DS mod variant (luma/titles or title ID folder)",{},QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+    if (folder.isEmpty()) return false;
+    auto rom = importStep("Checking cartridge and mod files...",[source,folder] {
+        return library::inspectMod(source,folder);
+    });
+    auto title = titleFor(QFileInfo(source).completeBaseName()+" - "+QDir(folder).dirName());
+    if (title.isEmpty()) return false;
+    auto message = QString("%1\nBase game: %2\nMod folder: %3\nTitle ID: %4\n%5 files, %6 including the game copy\n\n"
+                           "Create a separate game with fresh saves? The original game and progress will stay unchanged.")
+        .arg(title,rom.file,QDir(folder).dirName(),rom.mod.titleId,QString::number(rom.mod.files.size()),
+             QLocale().formattedDataSize(rom.sourceSize+rom.mod.bytes));
+    const auto warning = catalog.duplicate(title,rom.sha);
+    if (!warning.isEmpty()) message += "\n\n"+warning;
+    if (!confirm("Install 3DS mod",message)) return false;
+    auto entry = importStep("Installing and verifying 3DS mod...",[folder=root,rom,title] {
+        return library::importRom(folder,rom,title,{},false);
+    });
+    if (!catalog.addImported(entry))
+        throw std::runtime_error("Mod installed. Refresh the library to update the index.");
+    return true;
+}
+
 bool Actions::manage(const QString& action, const QString& id) {
     auto file = catalog.path(id);
     if (file.isEmpty()) throw std::runtime_error("Game unavailable. Refresh the library.");
@@ -166,6 +191,7 @@ bool Actions::manage(const QString& action, const QString& id) {
         catalog.removeGame(id);
         return true;
     }
+    if (action == "mod") return installMod(file);
     if (action == "import") return importOne(file,{});
     auto screenshots = [](const QString& data) {
         const auto folder = QDir(data).filePath("Screenshots");
@@ -250,6 +276,8 @@ bool Actions::run(QString action, QString id, QUrl dropped) {
     QScopedValueRollback<bool> guard(busy,true);
     try {
         if (!id.isEmpty()) return manage(action,id);
+        if (action == "mod") return installMod(QFileDialog::getOpenFileName(nullptr,
+            "Choose original decrypted 3DS game",{},"3DS cartridges (*.3ds *.cci)"));
         QString input = dropped.toLocalFile();
         if (action == "drop" && input.isEmpty()) return false;
         if (action == "folder" || QFileInfo(input).isDir()) {
