@@ -122,6 +122,46 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
             rejects([&]{ transfer.deleteBackup(original); });
             EXPECT(transfer.backups().size() == 1 && fs::exists(exported));
         }
+        rejects([&]{ save.deleteProfile(1); });
+        rejects([&]{ save.duplicateTo(2,ram.size()); });
+        rejects([&]{ save.duplicateTo(10,ram.size()); });
+        save.duplicateTo(4,ram.size());
+        EXPECT(save.profileName(4) == "Copy of First" && save.playtime(4) == 0);
+        EXPECT(Save::selected(game) == 1);
+        {
+            Save copy(game,4,version);
+            std::vector<char> memory(ram.size());
+            copy.restore(memory);
+            EXPECT(memory.front() == 10 && copy.backups().empty());
+            EXPECT(copy.cheatGroups()[0].codes.empty());
+            rejects([&]{ copy.readState(0); });
+            rejects([&]{ save.deleteProfile(4); });
+            memory[0] = 57;
+            copy.flush(memory);
+            copy.backup();
+            copy.writeState(0,state);
+            copy.saveCheats(groups);
+            copy.recordPlay(82000);
+            copy.remember();
+        }
+        EXPECT(Save::selected(game) == 4);
+        save.deleteProfile(4);
+        EXPECT(save.deleted(4) && Save::selected(game) == 1);
+        rejects([&]{ Save blocked(game,4,version); });
+        rejects([&]{ save.duplicateTo(4,ram.size()); });
+        rejects([&]{ save.renameProfile(4,"Hidden"); });
+        EXPECT(!fs::exists(game/"Profiles/4"));
+        save.restoreProfile(4);
+        rejects([&]{ save.restoreProfile(4); });
+        {
+            Save restored(game,4,version);
+            std::vector<char> memory(ram.size());
+            restored.restore(memory);
+            EXPECT(memory.front() == 57 && restored.readState(0) == state);
+            EXPECT(restored.backups().size() == 1 && restored.playtime(4) == 82000);
+            EXPECT(restored.cheatGroups()[4].name == "Alternate");
+        }
+        EXPECT(std::ifstream(native,std::ios::binary).get() == 10);
         Save other(game, 2, version);
         rejects([&]{ save.renameProfile(2, "Busy"); });
         other.remember();
