@@ -71,5 +71,15 @@ int main(int argc, char** argv) {
     CHECK(catalog.rebuild() && catalog.games().size() == 2);
     catalog.filter({},"NDS",0);
     CHECK(catalog.games().size() == 1 && catalog.games().first().toMap() == row);
+    // A new loose game must stay undiscovered until the next explicit scan.
+    QFile later(root.filePath("Unrelated.gb"));
+    CHECK(later.open(QIODevice::WriteOnly));
+    later.close();
+    copying = 0;
+    CHECK(actions.run("remove",id,{}));
+    CHECK(copying && !reentered && catalog.games().isEmpty() && catalog.path(id).isEmpty());
+    CHECK(catalog.contentHash(id).isEmpty() && actions.recycleBin()["rows"].toList().size()==1);
+    catalog.filter({},{},0);
+    CHECK(catalog.games().size()==1);
     return 0;
 }

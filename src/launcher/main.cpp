@@ -366,7 +366,7 @@ int main(int argc, char** argv) {
                         app.exit(25); return;
                     }
                 }
-                catalog.removeGame(id);
+                ok &= actions.run("remove",id,{});
                 int skipped = 0;
                 const auto removed = library::scanRemoved(QDir(temp->path()),skipped);
                 if (skipped || removed.size() != 1) { app.exit(26); return; }
@@ -848,7 +848,7 @@ int main(int argc, char** argv) {
         ok &= !bin->isVisible();
         // Exercise both irreversible paths only on the three temporary loose fixtures.
         for (auto name : {"Lunar Post.gb", "Starlight Trail.gbc", "Wildflower.gba"})
-            catalog.removeGame(QString("file:")+name);
+            ok &= actions.run("remove",QString("file:")+name,{});
         key(Qt::Key_B);
         auto binCount = [&] {
             return actions.recycleBin().value("rows").toList().size();

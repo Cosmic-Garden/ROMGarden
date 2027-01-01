@@ -268,9 +268,19 @@ bool Catalog::scan() {
     return true;
 }
 
-void Catalog::removeGame(const QString& id) {
-    library::moveRemoved(root,id,paths.value(id),hashes.value(id));
-    rebuild();
+bool Catalog::forgetRemoved(const QString& id) {
+    // The move succeeded. Only the UI thread owns the SQLite connection.
+    QSqlQuery q(db);
+    q.prepare("DELETE FROM games WHERE id=?");
+    q.addBindValue(id);
+    if (!q.exec() || q.numRowsAffected()!=1) return rebuild();
+    paths.remove(id);
+    hashes.remove(id);
+    icons.remove(id);
+    dataPaths.remove(id);
+    message = QString("%1 indexed").arg(paths.size());
+    refresh();
+    return true;
 }
 
 // importRom has already verified the new copy. Leave unrelated ROMs alone

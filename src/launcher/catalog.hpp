@@ -28,7 +28,7 @@ public:
     Q_INVOKABLE bool rebuild();
     Q_INVOKABLE QVariantMap history(const QString& id) const;
     bool addImported(const library::Entry& entry);
-    void removeGame(const QString& id);
+    bool forgetRemoved(const QString& id);
     Q_INVOKABLE void favourite(const QString& id);
     QString path(const QString& id) const { return paths.value(id); }
     QString contentHash(const QString& id) const { return hashes.value(id); }

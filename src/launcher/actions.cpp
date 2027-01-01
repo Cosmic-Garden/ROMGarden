@@ -188,7 +188,11 @@ bool Actions::manage(const QString& action, const QString& id) {
     auto file = catalog.path(id);
     if (file.isEmpty()) throw std::runtime_error("Game unavailable. Refresh the library.");
     if (action == "remove") {
-        catalog.removeGame(id);
+        importStep("Verifying game and moving to Removed...", [folder=root,id,file,hash=catalog.contentHash(id)] {
+            return library::moveRemoved(folder,id,file,hash);
+        });
+        if (!catalog.forgetRemoved(id))
+            throw std::runtime_error("Game moved to Removed. Refresh the library to update the index.");
         return true;
     }
     if (action == "mod") return installMod(file);
