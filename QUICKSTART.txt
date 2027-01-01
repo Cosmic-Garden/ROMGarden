@@ -17,6 +17,7 @@ Press Esc on the keyboard or hold the touchpad for one second to request exit.
 Without a touchpad, press View and Menu (Xbox), Minus and Plus (Nintendo),
 or Back and Start together. Tap for settings or hold for one second to exit.
 To correct button labels, right-click the library tray icon > Controller layout.
+Choose Play history on a game card to see recent sessions.
 The Saves tab shows session and profile playtime. Highlight a state slot
 to preview its saved frame. Older states may have no preview.
 In Saves > Switch profile, highlight an empty slot and press keyboard D

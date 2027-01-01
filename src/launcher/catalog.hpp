@@ -18,6 +18,7 @@ public:
     Q_INVOKABLE void setSortOrder(int value);
     Q_INVOKABLE void filter(QString text, QString platform, int section);
     Q_INVOKABLE bool rebuild();
+    Q_INVOKABLE QVariantMap history(const QString& id) const;
     bool addImported(const library::Entry& entry);
     void removeGame(const QString& id);
     Q_INVOKABLE void favourite(const QString& id);
@@ -28,7 +29,7 @@ signals:
     void changed();
 private:
     QDir root;
-    QHash<QString,QString> paths, hashes, icons;
+    QHash<QString,QString> paths, hashes, icons, dataPaths;
     QSqlDatabase db;
     QString queryText, system, message;
     int section = 0;

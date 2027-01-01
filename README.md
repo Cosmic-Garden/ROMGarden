@@ -12,7 +12,7 @@ Open settings with **F1** on the keyboard, the **DualSense touchpad**, or [both 
 
 ## Guides
 
-- [User guide](docs/USER_GUIDE.md) for controls, artwork, patches, profiles and saves
+- [User guide](docs/USER_GUIDE.md) for controls, artwork, patches, profiles, saves and play history
 - [Setup and upgrades](docs/USER_GUIDE.md#setup-and-upgrades) for missing DLLs and moving an existing library
 - [Build from source](docs/BUILDING.md) and [project architecture](ARCHITECTURE.md)
 

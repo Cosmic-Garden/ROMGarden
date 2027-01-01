@@ -3,6 +3,7 @@
 #include "save.hpp"
 #include <algorithm>
 #include <fstream>
+#include <nlohmann/json.hpp>
 #include <iostream>
 #include <process.h>
 
@@ -77,6 +78,9 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         EXPECT(save.preview(9).pixels.empty() && save.readState(9) == state);
         save.recordPlay(61000);
         save.recordPlay(500);
+        auto stats = nlohmann::json::parse(std::ifstream(first/"profile.json"));
+        EXPECT(stats.at("sessionCount") == 1 && stats.at("longestMs") == 61500);
+        EXPECT(stats.at("sessions").size() == 1 && stats.at("sessions")[0].at("ms") == 61500);
         EXPECT(save.playtime(1) == 61500 && save.playtime(2) == 0);
         EXPECT(save.stateTime(0) != "Empty" && save.stateTime(1) == "Empty");
         EXPECT(save.readState(9) == state);
@@ -162,6 +166,14 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
             EXPECT(restored.cheatGroups()[4].name == "Alternate");
         }
         EXPECT(std::ifstream(native,std::ios::binary).get() == 10);
+        for (int i = 1; i <= 11; ++i) {
+            Save next(game,4,version);
+            next.recordPlay(i);
+        }
+        stats = nlohmann::json::parse(std::ifstream(game/"Profiles/4/profile.json"));
+        EXPECT(stats.at("sessionCount") == 12 && stats.at("longestMs") == 82000);
+        EXPECT(stats.at("sessions").size() == 10 && stats.at("sessions")[0].at("ms") == 2);
+        EXPECT(save.playtime(4) == 82066);
         rejects([&]{ save.purgeProfile(1,1); });
         rejects([&]{ save.purgeProfile(4,1); });
         save.deleteProfile(4);

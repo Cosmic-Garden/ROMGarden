@@ -65,6 +65,21 @@ int main(int argc, char** argv) {
         CHECK(library.games().size() == 1);
         CHECK(library.games().first().toMap()["cover"].toUrl().isEmpty());
         CHECK(library.games().first().toMap()["minutes"].toInt() == 2);
+        const auto id = library.games().first().toMap()["id"].toString();
+        auto history = library.history(id);
+        CHECK(history["total"].toInt() == 125000 && history["rows"].toList().isEmpty());
+        for (int i : {2,3}) {
+            const auto path = stats + "/../" + QString::number(i);
+            CHECK(root.mkpath(path));
+            const auto fixture = QByteArray("{\"id\":")+QByteArray::number(i)+
+                R"(,"playedMs":9000,"longestMs":8000,"sessionCount":2,"sessions":[{"at":)" +
+                QByteArray::number(i*1000)+R"(,"ms":8000}],"rom":")"+sha+"\"}";
+            CHECK(write(path+"/profile.json",fixture));
+        }
+        history = library.history(id);
+        CHECK(history["total"].toInt() == 143000 && history["count"].toInt() == 4);
+        CHECK(history["longest"].toInt() == 8000 && history["rows"].toList().size() == 2);
+        CHECK(history["rows"].toList().first().toMap()["profile"].toString() == "Profile 3");
         CHECK(write("Wild%flower.png","fixture"));
         library.rebuild();
         CHECK(library.games().size() == 1);

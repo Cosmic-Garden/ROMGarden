@@ -70,6 +70,13 @@ Rectangle {
     function selectPlatform(i) { platformOpen = false; platform = i; update() }
     property bool details: false
     property bool artwork: false
+    property var history: null
+    function duration(ms) {
+        if (!ms) return "0m"
+        if (ms < 1000) return "<1s"
+        if (ms < 60000) return Math.floor(ms/1000) + "s"
+        return playTime(Math.floor(ms/60000))
+    }
     function back() {
         if (artwork) { artwork = false; choice = Math.max(0,commands.findIndex(item => item[1] === "art")) }
         else dismiss()
@@ -83,11 +90,17 @@ Rectangle {
     property bool managed: !!game && game.source === "Managed"
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
         importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
-        managed ? [["Play","play"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
+        managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
                    :
-                  [["Play","play"],["Import a managed copy","import"],["Show ROM","show"],["Toggle favourite","star"],["Remove from library","askRemove"]]
+                  [["Play","play"],["Play history","history"],["Import a managed copy","import"],["Show ROM","show"],["Toggle favourite","star"],["Remove from library","askRemove"]]
     function perform(action, url) {
+        if (action === "history") {
+            history = catalog.history(game.id)
+            recent.currentIndex = 0
+            recent.positionViewAtBeginning()
+            return
+        }
         if (action === "cancel") { dismiss(); return }
         if (action === "art") { artPanel.begin(game.id); artwork = true; choice = 0; return }
         if (action === "back") { back(); return }
@@ -104,7 +117,7 @@ Rectangle {
         }
         root.forceActiveFocus()
     }
-    onDetailsChanged: { choice = 0; if (!details) { removalId = ""; artwork = false } }
+    onDetailsChanged: { choice = 0; if (!details) { history = null; removalId = ""; artwork = false } }
     onGameChanged: if (removing && (!game || game.id !== removalId)) dismiss()
     onImportingChanged: choice = 0
     property var systems: ["All platforms", "GB", "GBC", "GBA", "NDS"]
@@ -150,6 +163,14 @@ Rectangle {
     Timer { id: resetRefresh; interval: 1800; onTriggered: root.refreshText = "" }
     Keys.onPressed: event => {
         if (event.nativeScanCode) controller = false
+        if (history) {
+            event.accepted = true
+            if (event.key === Qt.Key_Up) recent.decrementCurrentIndex()
+            if (event.key === Qt.Key_Down) recent.incrementCurrentIndex()
+            if (!event.isAutoRepeat && [Qt.Key_Escape,Qt.Key_Return,Qt.Key_Enter].includes(event.key))
+                history = null
+            return
+        }
         if (bin.visible) {
             event.accepted = true
             if (!event.isAutoRepeat || event.key === Qt.Key_Up || event.key === Qt.Key_Down)
@@ -926,10 +947,11 @@ Rectangle {
         z: 5
         visible: root.importing || (root.details && !!root.game)
         anchors.fill: parent; color: "#bb080c14"
-        MouseArea { anchors.fill: parent; onClicked: root.artwork ? artPanel.back() : root.dismiss() }
+        MouseArea { anchors.fill: parent; onClicked: { if (root.history) root.history = null; else if (root.artwork) artPanel.back(); else root.dismiss() } }
         Rectangle {
-            visible: !root.artwork
-            readonly property int step: root.commands.length > 8 && root.height < 600 ? 37 : 42
+            visible: !root.artwork && !root.history
+            readonly property int step: Math.min(42, Math.floor((root.height-208)/root.commands.length))
+            readonly property int rowHeight: Math.min(36, step-1)
             anchors.centerIn: parent; width: 520; height: (root.removing ? 156 : 194) + step*root.commands.length
             radius: 14; color: "#1b2533"; border.color: "#34465c"
             MouseArea { anchors.fill: parent }
@@ -949,13 +971,13 @@ Rectangle {
             }
             Column {
                 objectName: "menuRows"
-                x: 28; y: 124; spacing: parent.step - 36
+                x: 28; y: 124; spacing: parent.step - parent.rowHeight
                 Repeater {
                     model: root.commands
                     Button {
                         required property int index
                         required property var modelData
-                        width: 464; selected: root.choice === index
+                        width: 464; height: parent.parent.rowHeight; selected: root.choice === index
                         removal: modelData[1] === "askRemove" || modelData[1] === "remove"
                         onHovered: root.choice = index
                         caption: modelData[1] === "star" ? (root.game && root.game.starred ? "Remove favourite" : "Add favourite") : modelData[0]
@@ -969,6 +991,61 @@ Rectangle {
                 selected: root.choice === root.commands.length
                 onHovered: root.choice = root.commands.length
                 onClicked: root.back()
+            }
+        }
+        Rectangle {
+            objectName: "historyPanel"
+            visible: !!root.history
+            anchors.centerIn: parent; width: 600; height: Math.min(620,root.height-32)
+            radius: 14; color: "#1b2533"; border.color: "#34465c"
+            MouseArea { anchors.fill: parent }
+            Label { x: 28; y: 20; color: root.mint; text: "PLAY HISTORY" }
+            Label {
+                x: 28; y: 46; width: 544; font.pixelSize: 22; font.weight: Font.DemiBold
+                text: root.game ? root.game.title : ""
+            }
+            Row {
+                x: 28; y: 92; spacing: 8
+                Repeater {
+                    model: root.history ? [["Total time",root.duration(root.history.total)],
+                        ["Sessions",root.history.count],["Longest",root.duration(root.history.longest)]] : []
+                    Rectangle {
+                        required property var modelData
+                        width: 176; height: 72; radius: 8; color: "#101822"
+                        Label { x: 16; y: 10; color: root.quiet; text: modelData[0] }
+                        Label { x: 16; y: 32; color: root.mint; font.pixelSize: 20; text: modelData[1] }
+                    }
+                }
+            }
+            Label { x: 40; y: 186; color: root.quiet; text: "Last played" }
+            Label { x: 244; y: 186; color: root.quiet; text: "Profile" }
+            Label { anchors.right: parent.right; anchors.rightMargin: 40; y: 186; color: root.quiet; text: "Duration" }
+            ListView {
+                id: recent
+                objectName: "historyList"
+                x: 28; y: 216; width: 544; height: parent.height-316
+                clip: true; spacing: 3; boundsBehavior: Flickable.StopAtBounds
+                model: root.history ? root.history.rows : []
+                delegate: Rectangle {
+                    required property var modelData
+                    width: 544; height: 36; radius: 6
+                    color: ListView.isCurrentItem ? "#22423b" : "#202e40"
+                    Label { x: 12; anchors.verticalCenter: parent.verticalCenter; text: modelData.date }
+                    Label { x: 216; width: 212; anchors.verticalCenter: parent.verticalCenter; text: modelData.profile }
+                    Label {
+                        anchors.right: parent.right; anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter; text: root.duration(modelData.ms)
+                    }
+                }
+                Label { visible: !recent.count; anchors.centerIn: parent; text: "No sessions recorded yet" }
+            }
+            Label {
+                x: 28; y: parent.height-86; color: root.quiet; font.pixelSize: 14
+                text: "Showing up to 10 recent sessions. Session tracking began in v1.2.7."
+            }
+            Button {
+                x: 28; y: parent.height-58; width: 544; caption: "Back"
+                onClicked: root.history = null
             }
         }
         Rectangle {

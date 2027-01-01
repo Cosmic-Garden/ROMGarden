@@ -11,6 +11,7 @@
 #include <QSqlError>
 #include <QUrl>
 #include <QUuid>
+#include <algorithm>
 
 namespace {
 QString platform(const QFileInfo& file) {
@@ -31,17 +32,42 @@ QString localFile(const QDir& dir, QString name) {
     return file.absoluteFilePath();
 }
 
-qint64 playMinutes(const QString& data) {
-    if (data.isEmpty()) return 0;
-    qint64 total = 0;
+struct PlayStats {
+    qint64 total{}, count{}, longest{}, last{};
+    QVariantList rows;
+};
+
+PlayStats playStats(const QString& data, bool details = false) {
+    PlayStats stats;
+    if (data.isEmpty()) return stats;
     for (int i = 1; i <= 9; ++i) {
         QString name = i == 1 ? "default" : QString::number(i);
         auto meta = read(data+"/Profiles/"+name+"/profile.json").object();
         auto ms = meta["playedMs"].toInteger();
-        if (ms > 0 && ms < 10000000000000LL && meta["id"].toInt() == i &&
-            meta["rom"].toString() == QFileInfo(data).fileName()) total += ms;
+        if (ms <= 0 || ms >= 10000000000000LL || meta["id"].toInt() != i ||
+            meta["rom"].toString() != QFileInfo(data).fileName()) continue;
+        stats.total += ms;
+        const auto count = meta["sessionCount"].toInteger();
+        const auto longest = meta["longestMs"].toInteger();
+        const auto sessions = meta["sessions"].toArray();
+        if (count < sessions.size() || count > ms || longest <= 0 || longest > ms ||
+            sessions.isEmpty() || sessions.size() > 10) continue;
+        stats.count += count;
+        stats.longest = std::max(stats.longest,longest);
+        auto label = QString("Profile %1").arg(i);
+        const auto custom = meta["name"].toString().trimmed();
+        if (!custom.isEmpty()) label += "  /  " + custom;
+        for (auto value : sessions) {
+            auto item = value.toObject();
+            auto at = item["at"].toInteger();
+            auto duration = item["ms"].toInteger();
+            if (at <= 0 || at > 253402300799999LL || duration <= 0 || duration > longest) continue;
+            stats.last = std::max(stats.last,at);
+            if (details) stats.rows.append(QVariantMap{{"at",at},{"profile",label},{"ms",duration},
+                {"date",QDateTime::fromMSecsSinceEpoch(at).toString("d MMM yyyy   HH:mm")}});
+        }
     }
-    return total / 60000;
+    return stats;
 }
 
 QString folded(const QString& text) {
@@ -86,7 +112,7 @@ bool Catalog::scan() {
         !q.exec("CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT,search TEXT,platform TEXT,"
                 "cover TEXT,played INTEGER,favourite INTEGER,source TEXT,available INTEGER,added INTEGER,minutes INTEGER)")) return false;
 
-    QHash<QString,QString> files, keys, iconPaths;
+    QHash<QString,QString> files, keys, iconPaths, profilePaths;
     QSet<QString> stars, ids;
     auto prefs = read(root.filePath("Config/favourites.json"));
     for (auto id : prefs.array()) stars.insert(id.toString());
@@ -104,11 +130,13 @@ bool Catalog::scan() {
         q.bindValue(2,folded(title));
         q.bindValue(3,type);
         q.bindValue(4,art);
-        q.bindValue(5,played);
+        profilePaths.insert(id,data);
+        const auto stats = playStats(data);
+        q.bindValue(5,stats.last ? stats.last : played);
         q.bindValue(6,int(stars.contains(id)));
         q.bindValue(7,source);
         q.bindValue(8,int(available));
-        q.bindValue(10,playMinutes(data));
+        q.bindValue(10,stats.total / 60000);
         q.bindValue(9,added.isValid() ? added.toMSecsSinceEpoch() : 0);
         return q.exec();
     };
@@ -196,6 +224,7 @@ bool Catalog::scan() {
     paths = std::move(files);
     hashes = std::move(keys);
     icons = std::move(iconPaths);
+    dataPaths = std::move(profilePaths);
     message = QString("%1 indexed").arg(ids.size());
     if (skipped) message += QString("   /   %1 skipped").arg(skipped);
     if (!prefs.isArray() && root.exists("Config/favourites.json")) message += "   /   Invalid favourites file";
@@ -222,16 +251,27 @@ bool Catalog::addImported(const library::Entry& entry) {
     q.addBindValue(folded(title));
     q.addBindValue(platform(QFileInfo(file)));
     q.addBindValue(cover.isEmpty() ? QString{} : root.relativeFilePath(cover));
-    q.addBindValue(active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0);
+    const auto stats = playStats(entry.dataPath());
+    q.addBindValue(stats.last ? stats.last : (active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0));
     q.addBindValue(QFileInfo(entry.dir.absolutePath()).birthTime().toMSecsSinceEpoch());
-    q.addBindValue(playMinutes(entry.dataPath()));
+    q.addBindValue(stats.total / 60000);
     if (!q.exec()) return false;
+    dataPaths.insert(id,entry.dataPath());
     paths.insert(id,file);
     hashes.insert(id,entry.meta["sha256"].toString());
     icons.insert(id,localFile(entry.dir,entry.meta["icon"].toString()));
     message = QString("%1 indexed").arg(paths.size());
     refresh();
     return true;
+}
+
+QVariantMap Catalog::history(const QString& id) const {
+    auto stats = playStats(dataPaths.value(id),true);
+    std::sort(stats.rows.begin(),stats.rows.end(),[](const QVariant& a, const QVariant& b) {
+        return a.toMap().value("at").toLongLong() > b.toMap().value("at").toLongLong();
+    });
+    return {{"total",stats.total},{"count",stats.count},{"longest",stats.longest},
+            {"rows",stats.rows.mid(0,10)}};
 }
 
 bool Catalog::rebuild() {
