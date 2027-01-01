@@ -71,9 +71,10 @@ int main(int argc, char** argv) {
         for (int i : {2,3}) {
             const auto path = stats + "/../" + QString::number(i);
             CHECK(root.mkpath(path));
-            CHECK(write(path+"/profile.json",QByteArray("{\"id\":")+QByteArray::number(i)+
+            const auto fixture = QByteArray("{\"id\":")+QByteArray::number(i)+
                 R"(,"playedMs":9000,"longestMs":8000,"sessionCount":2,"sessions":[{"at":)" +
-                QByteArray::number(i*1000)+R"(,"ms":8000}],"rom":")"+sha+"\"}"));
+                QByteArray::number(i*1000)+R"(,"ms":8000}],"rom":")"+sha+"\"}";
+            CHECK(write(path+"/profile.json",fixture));
         }
         history = library.history(id);
         CHECK(history["total"].toInt() == 143000 && history["count"].toInt() == 4);
