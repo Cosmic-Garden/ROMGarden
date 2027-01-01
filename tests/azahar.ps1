@@ -62,4 +62,11 @@ $preview = Join-Path $stage 'library'
 if ($LocalDataArchive) { & "$root/cmake/azahar/LocalData.ps1" $LocalDataArchive $preview }
 [IO.Directory]::CreateDirectory($builds) | Out-Null
 [IO.Directory]::Move($preview,$destination)
+if (!$env:CI -and (Test-Path -LiteralPath "$builds/.carry-library")) {
+    if (Get-Process -Name "ROMGarden*" -ErrorAction SilentlyContinue) {
+        throw "Close ROMGarden before copying local games. The fresh preview is still empty."
+    }
+    python "$PSScriptRoot/carry_library.py" $destination --previous
+    if ($LASTEXITCODE) { throw "Local library copy failed. The previous library is unchanged." }
+}
 Write-Host "Local preview ready in $destination"

@@ -11,7 +11,7 @@ $tests = "$Preview/PlayerSource/tests"
 foreach ($item in 'Build.ps1','LocalData.ps1','Prepare.ps1','Verify.ps1','Stage.ps1','offline.patch','offline.cpp') {
     Copy-Item -LiteralPath "$PSScriptRoot/$item" $tools
 }
-foreach ($item in 'azahar.cpp','azahar_menu.hpp','azahar_gl.hpp','azahar_layout.hpp','azahar.ps1','unpack.ps1','notices.ps1') {
+foreach ($item in 'azahar.cpp','azahar_menu.hpp','azahar_gl.hpp','azahar_layout.hpp','azahar.ps1','carry_library.py','unpack.ps1','notices.ps1') {
     Copy-Item -LiteralPath "$root/tests/$item" $tests
 }
 Copy-Item -LiteralPath "$Build/source.tar.gz" $source
