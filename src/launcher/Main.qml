@@ -1647,7 +1647,8 @@ Rectangle {
                         color: selected ? (removal ? warning : root.colors.selection) : root.colors.background
                         removal: modelData === "Delete permanently" || modelData === "Empty bin"
                         border.color: selected ? (removal ? root.colors.danger : root.mint) : root.colors.edge
-                        onHovered: if (!bin.pending) bin.actionIndex = index
+                        objectName: "binAction"+index
+                        onHovered: bin.actionIndex = index
                         onClicked: bin.act(index)
                     }
                 }

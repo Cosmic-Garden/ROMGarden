@@ -840,6 +840,29 @@ int main(int argc, char** argv) {
         key(Qt::Key_Return);
         ok &= bin->property("pending").toString() == "delete";
         if (preview) view.grabWindow().save("delete.png");
+        view.rootObject()->setProperty("controller",false);
+        QCoreApplication::processEvents();
+        auto hoverBin = [&](int index) {
+            // Repeater delegates belong to the visual tree.
+            auto findAction = [&](auto&& self, QQuickItem* parent) -> QQuickItem* {
+                if (parent->objectName()=="binAction"+QString::number(index)) return parent;
+                for (auto child : parent->childItems())
+                    if (auto found=self(self,child)) return found;
+                return nullptr;
+            };
+            auto button = findAction(findAction,bin);
+            if (!button) { qWarning("Missing bin action %d",index); return false; }
+            auto center = button->mapToScene(button->boundingRect().center());
+            movePointer(center);
+            movePointer(center + QPointF(2,0));
+            if (!button->property("selected").toBool()) {
+                qWarning("Hover did not select bin action %d at %d,%d",index,int(center.x()),int(center.y()));
+                return false;
+            }
+            return button->property("removal").toBool()==(index==1);
+        };
+        ok &= hoverBin(1) && hoverBin(0);
+        bin->setProperty("actionIndex",0);
         key(Qt::Key_Return); // Cancel
         ok &= bin->property("pending").toString().isEmpty();
         key(Qt::Key_Return); // Restore
