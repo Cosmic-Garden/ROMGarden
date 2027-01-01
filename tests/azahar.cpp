@@ -310,7 +310,20 @@ struct Probe final : Host {
         }
         bindings.screens={};
         menu.open();
+        menu.updateHold(true,100);
+        menu.updateHold(true,2099);
+        check(!menu.confirming);
+        menu.updateHold(false,2100);
+        check(menu.confirming && menu.request==PreviewMenu::Exit);
+        menu.answer(false);
         menu.row=5;
+        menu.action(SDL_SCANCODE_RIGHT);
+        check(!menu.preview && bindings.screens.layout==0);
+        menu.button(controls::confirm(bindings.family));
+        menu.action(SDL_SCANCODE_RIGHT);
+        menu.button(controls::cancel(bindings.family));
+        check(!menu.preview && bindings.screens.layout==0);
+        menu.action(SDL_SCANCODE_RETURN);
         for (int i=1;i<=4;++i) {
             menu.action(SDL_SCANCODE_RIGHT);
             check(menu.preview && bindings.screens.layout==i%4 && menu.draw());
@@ -318,8 +331,13 @@ struct Probe final : Host {
             check(bindings.screens.swap && menu.draw());
             menu.action(SDL_SCANCODE_UP);
         }
+        menu.action(SDL_SCANCODE_RIGHT);
         menu.action(SDL_SCANCODE_RETURN);
-        check(menu.active && !menu.preview);
+        check(menu.active && !menu.preview && bindings.screens.layout==1);
+        menu.action(SDL_SCANCODE_RETURN);
+        menu.action(SDL_SCANCODE_LEFT);
+        menu.action(SDL_SCANCODE_RETURN);
+        check(bindings.screens.layout==0);
         menu.go(PreviewMenu::Controls,4);
         menu.column=0;
         menu.action(SDL_SCANCODE_RETURN);

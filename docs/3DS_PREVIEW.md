@@ -73,10 +73,10 @@ executable forces software rendering until the file is removed.
 
 ### Customize the preview
 
-- **Layout** and **Swap screens** show the paused game immediately. Normal windows resize to fit. In the preview, use Left and Right to cycle layouts and Up or Down to swap. Choose Done, confirm or go back to return to settings. F1 resumes play. Touch follows the lower screen.
+- Select **Layout** with Cross or Enter to preview the paused game. Left and Right cycle layouts, Up and Down swap screens. Normal windows resize to fit. Cross or Enter applies the preview. Circle or Esc restores the previous layout and window size. F1 discards the preview and resumes play. Touch follows the lower screen.
 - **Fast-forward** skips intermediate display updates and adjusts accelerated audio to the speed the machine can sustain. Requested speeds are upper limits.
 - **Controls** lets you choose the keyboard or controller column with Left and Right. Select an action and press the new key, button or trigger. Assignments swap when already in use. Stick axes stay fixed. Esc cancels capture.
-- For imported games, open **Saves and profiles**. On the State slot row, use Left and Right or click the arrows to select Quick or a numbered slot. Confirm Save or Load on its own row. A successful load resumes gameplay. States depend on the core version. Keep regular in-game saves too.
+- For imported games, open **Saves and profiles** directly below **Resume**. On the State slot row, use Left and Right or click the arrows to select Quick or a numbered slot. Confirm Save or Load on its own row. A successful load resumes gameplay. States depend on the core version. Keep regular in-game saves too.
 - **Switch profile** selects one of nine profiles with Left and Right. Confirm to restart the game. Save first. Continue uses the selected profile's in-game save. Load state restores a snapshot separately. **Rename current** uses keyboard text entry.
 
 Profile 1 keeps the existing Azahar folder. Profiles 2 through 9 have their own copies of the emulated storage under P2 through P9. Back up the entire game entry with the game closed. Profile duplication and deletion are unavailable here.

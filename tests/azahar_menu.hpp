@@ -30,6 +30,29 @@ struct PreviewMenu {
     static constexpr const char* layouts[] = {"Stacked","Side by side","Large + small","Single"};
     ScreenPair screens() const { return ScreenPair::arrange(settings.screens.layout,settings.screens.swap); }
     bool preview{};
+    DsDisplay original{};
+    SDL_Rect originalWindow{};
+    void beginPreview() {
+        original=settings.screens;
+        SDL_GetWindowPosition(window,&originalWindow.x,&originalWindow.y);
+        SDL_GetWindowSize(window,&originalWindow.w,&originalWindow.h);
+        preview=true;
+        if (row==6) changeLayout(0);
+        viewport();
+    }
+    void endPreview(bool apply) {
+        if (!preview) return;
+        preview=false;
+        if (apply) dirty |= !(settings.screens==original);
+        else {
+            settings.screens=original;
+            if (!fullscreen && !(SDL_GetWindowFlags(window)&(SDL_WINDOW_MAXIMIZED|SDL_WINDOW_FULLSCREEN))) {
+                SDL_SetWindowSize(window,originalWindow.w,originalWindow.h);
+                SDL_SetWindowPosition(window,originalWindow.x,originalWindow.y);
+            }
+        }
+        viewport();
+    }
     SDL_Texture* gameFrame{};
     bool flipped{};
     void fitWindow() {
@@ -49,9 +72,9 @@ struct PreviewMenu {
             std::clamp(y+(h-nh)/2,area.y+40,area.y+area.h-nh-10));
     }
     void changeLayout(int delta) {
+        if (!preview) return;
         if (delta) settings.screens.layout=(settings.screens.layout+delta+4)%4;
         else settings.screens.swap=!settings.screens.swap;
-        dirty=preview=true;
         fitWindow();
         viewport();
     }
@@ -62,12 +85,21 @@ struct PreviewMenu {
             c.color(ui::palette.accent);
             c.text(8,8,"<");
             c.text(148,8,">");
-            c.text(179,8,"Swap");
-            c.text(247,8,"Done");
+            c.text(175,8,"Swap");
+            if (gamepad) {
+                auto type=controls::glyphType(settings.family);
+                ui::glyph(c,type,controls::confirm(settings.family),20,31);
+                ui::glyph(c,type,controls::cancel(settings.family),158,31);
+            } else {
+                ui::badge(c,12,31,"Enter");
+                ui::badge(c,150,31,"Esc");
+            }
+            c.text(75,31,"Apply");
+            c.text(202,31,"Cancel");
             c.color(ui::palette.text);
             c.text(26,8,layouts[settings.screens.layout]);
         })) return false;
-        SDL_FRect src{0,0,600,48}, dst{(pair.width-300.f)/2,pair.height-26.f,300,24};
+        SDL_FRect src{0,0,600,96}, dst{(pair.width-300.f)/2,pair.height-50.f,300,48};
         return SDL_RenderTexture(renderer,panel,&src,&dst) && SDL_RenderPresent(renderer);
     }
     void viewport() {
@@ -245,8 +277,8 @@ struct PreviewMenu {
         }
     }
     void open(bool exit = false) {
+        endPreview(false);
         active = true;
-        preview=false;
         go(Main);
         viewport();
         if (exit) ask(Exit);
@@ -255,6 +287,7 @@ struct PreviewMenu {
         resetAudio();
     }
     void resume() {
+        endPreview(false);
         stopEntry();
         if (dirty && !config.empty()) {
             try { settings.save(config); dirty = false; error.clear(); }
@@ -288,7 +321,7 @@ struct PreviewMenu {
         if (preview) {
             if (key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_RIGHT) changeLayout(key==SDL_SCANCODE_LEFT ? -1 : 1);
             else if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN) changeLayout(0);
-            else if (select || back) { preview=false; viewport(); }
+            else if (select || back) endPreview(select);
             return;
         }
         if (back) {
@@ -360,7 +393,7 @@ struct PreviewMenu {
             volume();
             dirty = true;
         }
-        if (row==5 || row==6) changeLayout(row==6 ? 0 : dx ? dx : 1);
+        if ((row==5 || row==6) && select) beginPreview();
         if (row==1 && select) {
             if (save) go(Saves); else error="Import into the library to use profiles";
         } else if (row==7 && select) { column=gamepad; go(Controls); }
@@ -386,6 +419,25 @@ struct PreviewMenu {
         else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT) action(SDL_SCANCODE_LEFT);
         else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) action(SDL_SCANCODE_RIGHT);
     }
+    static constexpr Uint64 exitHoldMs=2000;
+    bool holdHandled{};
+    void updateHold(bool pressed,Uint64 now) {
+        if (pressed && !held) {
+            held=true;
+            holdHandled=false;
+            holdStart=now;
+            gamepad=true;
+        }
+        if (!held) return;
+        if (!holdHandled && now>=holdStart && now-holdStart>=exitHoldMs) {
+            holdHandled=true;
+            if (!confirming) open(true);
+        }
+        if (!pressed) {
+            held=false;
+            if (!holdHandled) action(SDL_SCANCODE_F1);
+        }
+    }
     void poll(SDL_Gamepad* pad, bool focused) {
         const auto now = SDL_GetTicks();
         hasTouch = pad && SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD);
@@ -393,12 +445,7 @@ struct PreviewMenu {
         auto down = [&](SDL_GamepadButton b) { return SDL_GetGamepadButton(pad,b); };
         centre.update(down(SDL_GAMEPAD_BUTTON_BACK),down(SDL_GAMEPAD_BUTTON_START),now);
         bool pressed = hasTouch ? down(SDL_GAMEPAD_BUTTON_TOUCHPAD) : centre.paired;
-        if (pressed && !held) { held = true; holdStart = now; gamepad = true; }
-        if (held && !pressed) {
-            held = false;
-            if (now-holdStart < 2000) action(SDL_SCANCODE_F1);
-        }
-        if (held && now-holdStart >= 2000 && !confirming) open(true);
+        updateHold(pressed,now);
         if (!active || capture || renaming) return;
         int x = SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX);
         int y = SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
@@ -417,10 +464,10 @@ struct PreviewMenu {
         if (preview) {
             const auto pair=screens();
             x-=(pair.width-300.f)/2;
-            if (!click || y<pair.height-26 || y>=pair.height-2 || x<0 || x>=300) return;
-            if (x<164) changeLayout(x<82 ? -1 : 1);
+            if (!click || y<pair.height-50 || y>=pair.height-2 || x<0 || x>=300) return;
+            if (y>=pair.height-26) endPreview(x<144);
+            else if (x<164) changeLayout(x<82 ? -1 : 1);
             else if (x<232) changeLayout(0);
-            else action(SDL_SCANCODE_RETURN);
             return;
         }
         if (!active || capture || renaming || x < 20 || x >= 380) return;
@@ -440,7 +487,7 @@ struct PreviewMenu {
         }
         gamepad = false;
         if (click) {
-            if (!confirming && page==Main && (row==2 || row==4 || row==5) && x>=240)
+            if (!confirming && page==Main && (row==2 || row==4) && x>=240)
                 action(x<325 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT);
             else if (!confirming && page==Saves && (row==0 || row==3) && x>=156) {
                 const int left=368-8*int((row==0 ? slotName().size()+4 : profileLabel().size()));
@@ -528,7 +575,7 @@ struct PreviewMenu {
                 item(2,98,"Volume",settings.muted ? "Muted" : "< "+std::to_string(settings.volume)+"% >");
                 item(3,127,"Display",fullscreen ? "Fullscreen" : "Windowed");
                 item(4,156,"Fast-forward speed","< "+settings.speedLabel()+" >");
-                item(5,185,"Layout",std::string("< ")+layouts[settings.screens.layout]+" >");
+                item(5,185,"Layout",layouts[settings.screens.layout]);
                 item(6,214,settings.screens.layout==3 ? "Visible screen" : "Swap screens",
                     settings.screens.layout==3 ? (settings.screens.swap ? "Lower" : "Upper") : (settings.screens.swap ? "On" : "Off"));
                 item(7,243,"Controls","Remap");
@@ -564,6 +611,9 @@ struct PreviewMenu {
         if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN || e.type==SDL_EVENT_MOUSE_WHEEL ||
             (e.type==SDL_EVENT_MOUSE_MOTION && (e.motion.xrel || e.motion.yrel)))
             gamepad=false;
+        if (pad && (e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type==SDL_EVENT_GAMEPAD_BUTTON_UP) &&
+            e.gbutton.which==SDL_GetGamepadID(pad) && e.gbutton.button==SDL_GAMEPAD_BUTTON_TOUCHPAD)
+            updateHold(e.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN,e.gbutton.timestamp/1000000);
         if (pad && e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION &&
             e.gaxis.which==SDL_GetGamepadID(pad) && std::abs(int(e.gaxis.value))>16000)
             gamepad=true;
@@ -617,7 +667,7 @@ struct PreviewMenu {
         SDL_RenderDebugText(renderer,12,12,label.c_str());
         if (held) {
             bar.y += 18; bar.h=2;
-            bar.w *= std::min(1.f,float(now-holdStart)/2000);
+            bar.w *= std::min(1.f,float(now-holdStart)/exitHoldMs);
             SDL_RenderFillRect(renderer,&bar);
         }
         SDL_SetRenderDrawColor(renderer,0,0,0,255);
