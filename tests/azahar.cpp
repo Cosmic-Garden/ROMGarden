@@ -711,6 +711,13 @@ static int preview(int argc, wchar_t** argv) {
               << ", " << host.samples << " stereo samples" << std::endl;
     controller=host.menu.gamepad;
     requested=host.menu.restart;
+    if (!test && !requested && GetForegroundWindow()==hwnd && _wgetenv(L"ROMGARDEN_READY")) {
+        if (const auto parent=_wgetenv(L"ROMGARDEN_LIBRARY_HWND")) {
+            DWORD pid{};
+            GetWindowThreadProcessId(reinterpret_cast<HWND>(wcstoull(parent,nullptr,10)),&pid);
+            if (pid && pid!=ASFW_ANY) AllowSetForegroundWindow(pid);
+        }
+    }
     if (speedTest && !host.samples) { std::cerr << "No game audio was produced. Check local system data.\n"; return 7; }
     return !host.failed && host.frames >= (test ? unsigned(target) : 1u) ? 0 : 5;
     };

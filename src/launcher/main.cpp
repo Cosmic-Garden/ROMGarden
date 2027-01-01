@@ -42,7 +42,13 @@ public:
         SDL_Init(SDL_INIT_GAMEPAD);
     }
     ~Controller() { SDL_CloseGamepad(pad); SDL_Quit(); }
+    void release(QQuickView& view) {
+        if (pad) SDL_CloseGamepad(pad);
+        pad=nullptr;
+        reset(view);
+    }
     void poll(QQuickView& view) {
+        if (!view.isVisible() || !view.isActive()) { release(view); return; }
         SDL_PumpEvents();
         SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
         SDL_UpdateGamepads();
@@ -228,13 +234,13 @@ int main(int argc, char** argv) {
         controller.reset(view);
     });
     QTimer poll;
-    QObject::connect(&poll, &QTimer::timeout, [&] { if (!view.pending3ds) controller.poll(view); });
+    QObject::connect(&poll, &QTimer::timeout, [&] { if (view.pendingPlayer) controller.release(view); else controller.poll(view); });
     if (!smoke) {
         poll.start(30);
-        QObject::connect(&view,&QWindow::activeChanged,[&] { controller.reset(view); });
+        QObject::connect(&view,&QWindow::activeChanged,[&] { controller.release(view); });
         QObject::connect(&view,&QWindow::visibleChanged,[&](bool visible) {
             if (visible) poll.start(30);
-            else poll.stop();
+            else { poll.stop(); controller.release(view); }
         });
     }
     if (smoke) QTimer::singleShot(700, [&] {
@@ -316,11 +322,11 @@ int main(int argc, char** argv) {
                     QTimer::singleShot(30000,&wait,&QEventLoop::quit);
                     if (nativeFocus) sessions.play(id,true);
                     else key(Qt::Key_Return);
-                    if (!view.pending3ds || view.rootObject()->isEnabled()) { app.exit(31); return; }
+                    if (!view.pendingPlayer || view.rootObject()->isEnabled()) { app.exit(31); return; }
                     // A second queued Play must be ignored before the first frame.
                     sessions.play(id,true);
                     wait.exec();
-                    if (view.pending3ds || !hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
+                    if (view.pendingPlayer || !hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
                         !game.dir.exists("Azahar/nand")) {
                         app.exit(25); return;
                     }

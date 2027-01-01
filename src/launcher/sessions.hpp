@@ -22,9 +22,9 @@
 class LibraryView : public QQuickView {
     QPointF lastPointer = {-1,-1};
 public:
-    DWORD pending3ds{};
+    DWORD pendingPlayer{};
     void handoff(DWORD pid) {
-        pending3ds=pid;
+        pendingPlayer=pid;
         rootObject()->setEnabled(!pid);
         if (!pid && isVisible()) rootObject()->forceActiveFocus();
     }
@@ -52,17 +52,18 @@ public:
     void restore() {
         if (windowState() == Qt::WindowMinimized) showNormal();
         else show();
+        rootObject()->forceActiveFocus();
         raise();
         if (!SetForegroundWindow(reinterpret_cast<HWND>(winId()))) requestActivate();
     }
     bool nativeEvent(const QByteArray& type, void* data, qintptr* result) override {
         auto msg=static_cast<MSG*>(data);
-        if (msg->message==WM_APP+72 && pending3ds) {
+        if (msg->message==WM_APP+72 && pendingPlayer) {
             const auto player=reinterpret_cast<HWND>(msg->lParam);
             DWORD pid{};
             GetWindowThreadProcessId(player,&pid);
             // Only transfer focus from this library to its own pending player.
-            if (pid==pending3ds && IsWindowVisible(player) && GetForegroundWindow()==msg->hwnd)
+            if (pid==pendingPlayer && IsWindowVisible(player) && GetForegroundWindow()==msg->hwnd)
                 SetForegroundWindow(player);
             *result=0;
             return true;
@@ -80,12 +81,11 @@ class Sessions : public QObject {
     Q_OBJECT
     struct Game {
         HANDLE process, ready;
-        bool threeDS;
         ~Game() {
             if (process) CloseHandle(process);
             if (ready) CloseHandle(ready);
         }
-        Game(HANDLE p, HANDLE r, bool ds) : process(p), ready(r), threeDS(ds) {}
+        Game(HANDLE p, HANDLE r) : process(p), ready(r) {}
         Game(const Game&) = delete;
     };
     std::list<Game> games;
@@ -118,7 +118,7 @@ class Sessions : public QObject {
                     CloseHandle(it->ready);
                     it->ready = nullptr;
                     if (hideOnPlay()) view.hide();
-                    if (it->threeDS && view.pending3ds==GetProcessId(it->process)) view.handoff(0);
+                    if (view.pendingPlayer==GetProcessId(it->process)) view.handoff(0);
                 }
                 ++it;
                 continue;
@@ -126,7 +126,7 @@ class Sessions : public QObject {
             DWORD code = 0;
             // Player displays its own error dialog for handled errors (exit 1).
             if (!GetExitCodeProcess(it->process,&code) || code > 1) crashed = true;
-            if (it->threeDS && view.pending3ds==GetProcessId(it->process)) view.handoff(0);
+            if (view.pendingPlayer==GetProcessId(it->process)) view.handoff(0);
             it = games.erase(it);
         }
         if (games.empty()) {
@@ -184,7 +184,7 @@ public:
         tray.show();
     }
     Q_INVOKABLE void play(const QString& id, bool controller = false) {
-        if (!view.isVisible() || view.pending3ds) return;
+        if (!view.isVisible() || view.pendingPlayer) return;
         const auto file = catalog.path(id);
         if (!QFileInfo(file).isFile()) {
             QMessageBox::warning(nullptr,"ROMGarden","ROM unavailable. Refresh the library and check the game files.");
@@ -215,10 +215,8 @@ public:
                 env.insert("ROMGARDEN_CHECK_FOCUS","1");
             else env.insert("SDL_VIDEODRIVER","dummy");
         }
-        if (threeDS) {
-            env.insert("ROMGARDEN_3DS_PAD",controller ? "1" : "0");
-            env.insert("ROMGARDEN_LIBRARY_HWND",QString::number(qulonglong(view.winId())));
-        }
+        if (threeDS) env.insert("ROMGARDEN_3DS_PAD",controller ? "1" : "0");
+        env.insert("ROMGARDEN_LIBRARY_HWND",QString::number(qulonglong(view.winId())));
         env.insert("ROMGARDEN_READY",key);
         env.insert("ROMGARDEN_LIBRARY_PID",QString::number(QCoreApplication::applicationPid()));
         player.setProcessEnvironment(env);
@@ -237,11 +235,9 @@ public:
         }
         // Hiding the foreground window before the player exists gives Windows
         // permission to activate an unrelated application. Freeze input instead.
-        if (threeDS) {
-            AllowSetForegroundWindow(DWORD(pid));
-            view.handoff(DWORD(pid));
-        }
-        games.emplace_back(process,ready,threeDS);
+        AllowSetForegroundWindow(DWORD(pid));
+        view.handoff(DWORD(pid));
+        games.emplace_back(process,ready);
         timer.start(testing ? 10 : 200);
     }
 };
