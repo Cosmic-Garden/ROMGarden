@@ -97,7 +97,7 @@ executable forces software rendering until the file is removed.
 3. Save in-game somewhere recognizable. Exit with Esc and reopen the same game from the same preview folder.
 4. Choose Continue and confirm the location. In the library, check Play history for both sessions.
 
-### Customize the preview
+### Customize the Player
 
 - Select **Layout** with Cross or Enter to preview the paused game. Left and Right cycle layouts, Up and Down swap screens. Normal windows resize to fit. Cross or Enter applies the preview. Circle or Esc restores the previous layout and window size. F1 discards the preview and resumes play. Touch follows the lower screen.
 - **Fast-forward** skips intermediate display updates and adjusts accelerated audio to the speed the machine can sustain. Requested speeds are upper limits.
@@ -108,8 +108,8 @@ executable forces software rendering until the file is removed.
 Profile 1 keeps the existing Azahar folder. Profiles 2 through 9 have their own copies of the emulated storage under P2 through P9. Back up the entire game entry with the game closed. Profile duplication and deletion are unavailable here.
 
 DualSense input, fast-forward audio, layout previews and in-game Continue
-passed local playtesting with the earlier stock core. Use in-game saves before
+passed local playtesting. Use in-game saves before
 switching builds. The offline core has a distinct state version and omits
-replacement system archives. Some games may require additional local data.
+replacement system archives. Cartridge games require [local setup](3DS_SETUP.txt).
 See the [offline and
 redistribution review](3DS_AUDIT.md) before considering distribution.

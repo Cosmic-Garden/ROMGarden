@@ -1,14 +1,14 @@
 # ROMGarden user guide
 
-[Download](https://github.com/Cosmic-Garden/ROMGarden/releases/latest) | [Controllers](#controllers-in-v122) | [Library](#browse-the-library) | [Import and patch](#import-and-manage-a-game) | [Controls](#play-a-local-game) | [Settings](#adjust-settings) | [Saves](#profiles-states-and-recovery) | [Nintendo DS](#nintendo-ds)
+[Download](https://github.com/Cosmic-Garden/ROMGarden/releases/latest) | [Controllers](#controllers-in-v122) | [Library](#browse-the-library) | [Import and patch](#import-and-manage-a-game) | [Controls](#play-a-local-game) | [Settings](#adjust-settings) | [Saves](#profiles-states-and-recovery) | [Nintendo DS](#nintendo-ds) | [Nintendo 3DS](3DS_PREVIEW.md)
 
 ## Setup and upgrades
 
-Extract the ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games.
+Extract the ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games. For 3DS cartridges in v1.3.0, [prepare the local resources](3DS_SETUP.txt) before playing. Keep the Local3DS folder when upgrading.
 
 The launcher requires the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If Windows reports a missing MSVCP140 or VCRUNTIME140 DLL, install the [official x64 package](https://aka.ms/vc14/vc_redist.x64.exe) once. ROMGarden itself runs offline. Keep the license and source folders with the download.
 
-To verify the download, save the matching .sha256 file from the same release. In PowerShell, run `Get-FileHash .\ROMGarden-v1.2.9-Windows-x64.zip -Algorithm SHA256` with your ZIP filename and compare the result with the checksum. Both executables show their version in Windows Properties under Details.
+To verify the download, save the matching .sha256 file from the same release. In PowerShell, run `Get-FileHash .\ROMGarden-v1.3.0-Windows-x64.zip -Algorithm SHA256` with your ZIP filename and compare the result with the checksum. The launcher and standard Player show their version in Windows Properties under Details.
 
 For an upgrade, close both apps and back up the entire old folder. Extract the new ZIP over a copy of that folder. Verify your library, profiles and in-game saves before relying on the new copy. Keep the original folder for rollback. See [Quick start](../QUICKSTART.txt).
 
