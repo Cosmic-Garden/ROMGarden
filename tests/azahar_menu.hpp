@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "menu_canvas.hpp"
+#include "volume_preview.hpp"
 
 #include "azahar_layout.hpp"
 struct PreviewMenu {
@@ -251,6 +252,7 @@ struct PreviewMenu {
         window = w;
         renderer = r;
         audio = stream;
+        recent.resize((sampleRate / 2) * 2);
         backend = gpu ? "OpenGL" : "Software";
         if (!test) {
             config = dir / "Config" / "3ds.json";
@@ -266,6 +268,17 @@ struct PreviewMenu {
         if (!panel) throw std::runtime_error(SDL_GetError());
     }
     int sampleRate{};
+    std::vector<int16_t> recent;
+    size_t cursor{};
+    void previewVolume() {
+        resetAudio();
+        volume();
+        if (!audio || settings.muted || !settings.volume || recent.empty()) return;
+        const auto clip = volumeClip(recent,cursor);
+        if (!SDL_PutAudioStreamData(audio,clip.data(),int(clip.size()*sizeof(int16_t))) ||
+            !SDL_FlushAudioStream(audio) || !SDL_ResumeAudioStreamDevice(audio))
+            error = "Audio preview unavailable";
+    }
     bool priming{};
     float ratio{1.f};
     unsigned underruns{}, drops{};
@@ -278,7 +291,11 @@ struct PreviewMenu {
         SDL_SetAudioStreamFrequencyRatio(audio,ratio);
     }
     void feedAudio(const int16_t* data,size_t count) {
-        if (!audio || !count) return;
+        if (!audio || !count || recent.empty()) return;
+        for (size_t i=0; i<count*2; ++i) {
+            recent[cursor++] = data[i];
+            if (cursor == recent.size()) cursor = 0;
+        }
         int queued=SDL_GetAudioStreamQueued(audio);
         if (fast) {
             // Aim for ~90 ms of playable audio at the speed the core actually
@@ -323,6 +340,7 @@ struct PreviewMenu {
             try { settings.save(config); dirty = false; error.clear(); }
             catch (...) { error = "Settings could not be saved"; return; }
         }
+        resetAudio();
         preview=active=confirming=false;
         suppressed = true;
         viewport();
@@ -407,7 +425,7 @@ struct PreviewMenu {
         if (row==2) {
             settings.volume = std::clamp(settings.volume+dx*5,0,100);
             settings.muted = dx ? false : !settings.muted;
-            volume();
+            previewVolume();
             dirty=true;
         }
         if (row==3) {

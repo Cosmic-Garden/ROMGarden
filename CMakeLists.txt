@@ -110,7 +110,7 @@ install(FILES
   src/player/cheats.hpp src/player/core.cpp src/player/core.hpp src/player/main.cpp
   src/player/menu.cpp src/player/menu.hpp src/player/menu_canvas.hpp src/player/player.hpp
   src/player/save.cpp src/player/save.hpp src/player/session.hpp src/player/settings.cpp
-  src/player/settings.hpp src/player/shortcut.cpp src/player/shortcut.hpp src/player/tempo.hpp
+  src/player/settings.hpp src/player/shortcut.cpp src/player/shortcut.hpp src/player/tempo.hpp src/player/volume_preview.hpp
   DESTINATION PlayerSource/src/player)
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Launcher.cmake")

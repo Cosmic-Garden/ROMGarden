@@ -279,9 +279,17 @@ struct Probe final : Host {
         menu.button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
         menu.action(SDL_SCANCODE_LEFT);
         check(bindings.volume == 45);
+        if (stream) {
+            check(SDL_GetAudioStreamQueued(stream)>0 && SDL_GetAudioStreamGain(stream)==.45f);
+            menu.action(SDL_SCANCODE_RETURN);
+            check(bindings.muted && SDL_GetAudioStreamQueued(stream)==0);
+            menu.action(SDL_SCANCODE_RETURN);
+            check(!bindings.muted && SDL_GetAudioStreamQueued(stream)>0);
+        }
         menu.action(SDL_SCANCODE_RIGHT);
         menu.button(controls::cancel(bindings.family));
         check(!menu.active && bindings.volume == 50);
+        if (stream) check(SDL_GetAudioStreamQueued(stream)==0);
         menu.action(SDL_SCANCODE_ESCAPE);
         check(menu.confirming && menu.row == 0 && menu.draw());
         menu.action(SDL_SCANCODE_RETURN);
