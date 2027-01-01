@@ -49,6 +49,9 @@ patching and mod folders are not supported in the 3DS preview.
 | Fast-forward | Space | Click left stick |
 | Exit confirmation | Esc | Hold the settings shortcut for two seconds |
 
+The startup hint follows the input used to launch the game. Move the mouse,
+press a key or use a controller during the first five seconds to switch hints.
+
 On DualSense, Cross is A, Circle is B, Triangle is X and Square is Y.
 Options is Start and Create is Select. The pause menu shows both sets of
 bindings. Use the arrow keys, D-pad or left stick to navigate, or click a row.

@@ -160,7 +160,7 @@ public:
         });
         tray.show();
     }
-    Q_INVOKABLE void play(const QString& id) {
+    Q_INVOKABLE void play(const QString& id, bool controller = false) {
         const auto file = catalog.path(id);
         if (!QFileInfo(file).isFile()) {
             QMessageBox::warning(nullptr,"ROMGarden","ROM unavailable. Refresh the library and check the game files.");
@@ -189,6 +189,7 @@ public:
             env.insert("SDL_AUDIODRIVER","dummy");
             env.insert("SDL_VIDEODRIVER","dummy");
         }
+        if (threeDS) env.insert("ROMGARDEN_3DS_PAD",controller ? "1" : "0");
         env.insert("ROMGARDEN_READY",key);
         env.insert("ROMGARDEN_LIBRARY_PID",QString::number(QCoreApplication::applicationPid()));
         player.setProcessEnvironment(env);

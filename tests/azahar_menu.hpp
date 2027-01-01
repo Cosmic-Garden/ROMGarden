@@ -449,11 +449,47 @@ struct PreviewMenu {
         if (!SDL_RenderClear(renderer) || !SDL_RenderTexture(renderer,panel,nullptr,nullptr)) return false;
         return SDL_RenderPresent(renderer);
     }
+    SDL_Texture* hintPanel{};
+    int hintKind{-1};
+    void trackInput(const SDL_Event& e, SDL_Gamepad* pad) {
+        if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN || e.type==SDL_EVENT_MOUSE_WHEEL ||
+            (e.type==SDL_EVENT_MOUSE_MOTION && (e.motion.xrel || e.motion.yrel)))
+            gamepad=false;
+        if (pad && e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+            e.gaxis.which==SDL_GetGamepadID(pad) && std::abs(int(e.gaxis.value))>16000)
+            gamepad=true;
+    }
+    void startupHint() {
+        const int kind = gamepad ? 1+2*int(settings.family)+int(hasTouch) : 0;
+        const int x=gamepad && !hasTouch ? 124 : 66;
+        const int width=x+114;
+        if (!hintPanel)
+            hintPanel=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,480,132);
+        if (!hintPanel) return;
+        if (kind!=hintKind) {
+            if (!ui::paint(hintPanel,2.f,[&](ui::Canvas& c) {
+                auto type=controls::glyphType(settings.family);
+                for (int y : {9,29}) {
+                    if (gamepad && hasTouch) ui::glyph(c,SDL_GAMEPAD_TYPE_PS5,SDL_GAMEPAD_BUTTON_TOUCHPAD,8,y);
+                    else ui::badge(c,8,y,gamepad ? controls::pairName(settings.family) : (y==9 ? "F1" : "Esc"));
+                }
+                if (gamepad) ui::glyph(c,type,SDL_GAMEPAD_BUTTON_LEFT_STICK,8,49);
+                else ui::badge(c,8,49,"Space");
+                c.color(ui::palette.text);
+                c.text(float(x),9,"Settings");
+                c.text(float(x),29,gamepad ? "(Hold) Exit" : "Exit");
+                c.text(float(x),49,"Fast-forward");
+            })) return;
+            hintKind=kind;
+        }
+        SDL_FRect src{0,0,float(width*2),132}, dst{6,6,float(width),66};
+        SDL_RenderTexture(renderer,hintPanel,&src,&dst);
+    }
     void hints() {
         const auto now = SDL_GetTicks();
         if (now>=hintUntil && !fast && !held) return;
-        auto label = held ? std::string("Hold to exit") : fast ? settings.speedLabel() :
-            std::string("F1 Settings   Esc Exit") + (hasTouch ? "   Touchpad Settings" : "");
+        if (!fast && !held) { startupHint(); return; }
+        auto label = held ? std::string("Hold to exit") : settings.speedLabel();
         SDL_FRect bar{6,6,float(label.size()*8+12),20};
         const auto& p = ui::palette;
         SDL_SetRenderDrawColor(renderer,p.background.r,p.background.g,p.background.b,255);

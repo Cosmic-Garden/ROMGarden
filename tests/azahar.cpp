@@ -35,6 +35,7 @@ struct Probe final : Host {
     ~Probe() {
         if (pad) SDL_CloseGamepad(pad);
         if (stream) SDL_DestroyAudioStream(stream);
+        SDL_DestroyTexture(menu.hintPanel);
         SDL_DestroyTexture(menu.panel);
         gl.close();
         SDL_DestroyTexture(texture);
@@ -79,6 +80,7 @@ struct Probe final : Host {
                 menu.centre = {};
             }
             if (SDL_GetKeyboardFocus() == window) {
+                menu.trackInput(event,pad);
                 if (event.type==SDL_EVENT_TEXT_INPUT) menu.inputText(event.text.text);
                 if (event.type==SDL_EVENT_MOUSE_WHEEL && menu.active && !menu.capture && !menu.renaming && !menu.confirming)
                     menu.action(event.wheel.y>0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
@@ -109,6 +111,7 @@ struct Probe final : Host {
             if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad && event.gdevice.which == SDL_GetGamepadID(pad)) {
                 SDL_CloseGamepad(pad);
                 pad = nullptr;
+                menu.gamepad = false;
                 if (!menu.active) menu.open();
             }
         }
@@ -239,7 +242,24 @@ struct Probe final : Host {
             SDL_UpdateJoysticks();
             menu.poll(pad,true);
         };
+        SDL_Event input{};
+        input.type=SDL_EVENT_GAMEPAD_AXIS_MOTION;
+        input.gaxis.which=SDL_GetGamepadID(pad);
+        input.gaxis.value=22000;
+        menu.trackInput(input,pad);
+        check(menu.gamepad);
+        SDL_Event mouse{};
+        mouse.type=SDL_EVENT_MOUSE_MOTION;
+        mouse.motion.xrel=3;
+        menu.trackInput(mouse,pad);
+        input.gaxis.value=500;
+        menu.trackInput(input,pad);
+        check(!menu.gamepad);
+        menu.startupHint();
+        check(menu.hintKind==0);
         touchpad(true);
+        menu.startupHint();
+        check(menu.hintKind>0);
         check(menu.hasTouch);
         check(menu.held);
         touchpad(false);
@@ -443,8 +463,11 @@ static int preview(int argc, wchar_t** argv) {
     GameLock lock(managed || exercise ? entry : dir,true);
     int step=0;
     int requested = 0;
+    const auto source = _wgetenv(L"ROMGARDEN_3DS_PAD");
+    bool controller = source && std::wstring_view(source)==L"1";
     auto playSession = [&]() -> int {
     Probe host;
+    host.menu.gamepad = controller;
     std::optional<Save> progress;
     fs::path data;
     int profile=1;
@@ -547,6 +570,7 @@ static int preview(int argc, wchar_t** argv) {
         progress->recordPlay(duration_cast<milliseconds>(steady_clock::now()-started-paused).count());
     std::cout << host.frames << " frames " << host.width << "x" << host.height
               << ", " << host.samples << " stereo samples" << std::endl;
+    controller=host.menu.gamepad;
     requested=host.menu.restart;
     return !host.failed && host.frames >= (test ? unsigned(target) : 1u) ? 0 : 5;
     };

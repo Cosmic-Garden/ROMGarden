@@ -136,7 +136,7 @@ Rectangle {
         if (action === "remove" && (!removing || id !== removalId)) { dismiss(); return }
         dismiss()
         if (action === "star") { star(); return }
-        if (action === "play") { sessions.play(id); root.forceActiveFocus(); return }
+        if (action === "play") { sessions.play(id, root.controller); root.forceActiveFocus(); return }
         if (actions.run(action,id,url || "")) {
             search.clear()
             platform = 0
