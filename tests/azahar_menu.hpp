@@ -29,9 +29,50 @@ struct PreviewMenu {
     static constexpr int count = int(std::size(actions));
     static constexpr const char* layouts[] = {"Stacked","Side by side","Large + small","Single"};
     ScreenPair screens() const { return ScreenPair::arrange(settings.screens.layout,settings.screens.swap); }
+    bool preview{};
+    SDL_Texture* gameFrame{};
+    bool flipped{};
+    void fitWindow() {
+        if (fullscreen || (SDL_GetWindowFlags(window)&(SDL_WINDOW_MAXIMIZED|SDL_WINDOW_FULLSCREEN))) return;
+        SDL_Rect area{};
+        if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window),&area)) return;
+        const auto pair=screens();
+        int x,y,w,h;
+        SDL_GetWindowPosition(window,&x,&y);
+        SDL_GetWindowSize(window,&w,&h);
+        const float scale=std::min({pair.height==240 ? 2.f : 1.5f,
+            (area.w-36.f)/pair.width,(area.h-80.f)/pair.height});
+        if (scale<=0) return;
+        int nw=int(pair.width*scale+.5f), nh=int(pair.height*scale+.5f);
+        SDL_SetWindowSize(window,nw,nh);
+        SDL_SetWindowPosition(window,std::clamp(x+(w-nw)/2,area.x+10,area.x+area.w-nw-10),
+            std::clamp(y+(h-nh)/2,area.y+40,area.y+area.h-nh-10));
+    }
+    void changeLayout(int delta) {
+        if (delta) settings.screens.layout=(settings.screens.layout+delta+4)%4;
+        else settings.screens.swap=!settings.screens.swap;
+        dirty=preview=true;
+        fitWindow();
+        viewport();
+    }
+    bool drawPreview() {
+        auto pair=screens();
+        if (!pair.present(renderer,gameFrame,flipped)) return false;
+        if (!ui::paint(panel,2.f,[&](ui::Canvas& c) {
+            c.color(ui::palette.accent);
+            c.text(8,8,"<");
+            c.text(148,8,">");
+            c.text(179,8,"Swap");
+            c.text(247,8,"Done");
+            c.color(ui::palette.text);
+            c.text(26,8,layouts[settings.screens.layout]);
+        })) return false;
+        SDL_FRect src{0,0,600,48}, dst{(pair.width-300.f)/2,pair.height-26.f,300,24};
+        return SDL_RenderTexture(renderer,panel,&src,&dst) && SDL_RenderPresent(renderer);
+    }
     void viewport() {
         auto pair = screens();
-        SDL_SetRenderLogicalPresentation(renderer,active ? 400 : pair.width,active ? 480 : pair.height,
+        SDL_SetRenderLogicalPresentation(renderer,active && !preview ? 400 : pair.width,active && !preview ? 480 : pair.height,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
     }
     void refreshSlot() {
@@ -100,9 +141,14 @@ struct PreviewMenu {
             } else if (op==Load) {
                 auto bytes = save->readState(slot);
                 if (!core->loadState(bytes)) throw std::runtime_error("Core rejected state");
-                if (audio) SDL_ClearAudioStream(audio);
+                resetAudio();
                 error = slotName()+" loaded";
                 lastFrame = thumbnail;
+                resume();
+                if (!active) {
+                    notice=slotName()+" loaded";
+                    noticeUntil=SDL_GetTicks()+1800;
+                }
             }
         } catch (const std::exception& e) {
             error = std::string(e.what()).substr(0,44);
@@ -134,7 +180,8 @@ struct PreviewMenu {
     }
     int rows() const { return page==Controls ? count+2 : page==Saves ? 6 : 9; }
     int scroll() const { return page==Controls ? std::clamp(row-8,0,rows()-15) : 0; }
-    Uint64 holdStart{}, hintUntil{};
+    Uint64 holdStart{}, hintUntil{}, noticeUntil{};
+    std::string notice;
     std::string backend, error;
 
     void init(SDL_Window* w, SDL_Renderer* r, SDL_AudioStream* stream, bool gpu,
@@ -150,25 +197,62 @@ struct PreviewMenu {
             ui::palette = themes::palettes[themes::load(dir / "Config")];
             if (settings.display) fullscreen = SDL_SetWindowFullscreen(window,true);
         }
+        fitWindow();
         viewport();
         volume();
         panel = SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,800,960);
         if (!panel) throw std::runtime_error(SDL_GetError());
     }
+    int sampleRate{};
+    bool priming{};
+    float ratio{1.f};
+    unsigned underruns{}, drops{};
+    void resetAudio() {
+        if (!audio) return;
+        SDL_PauseAudioStreamDevice(audio);
+        SDL_ClearAudioStream(audio);
+        priming=true;
+        ratio=1.f;
+        SDL_SetAudioStreamFrequencyRatio(audio,ratio);
+    }
+    void feedAudio(const int16_t* data,size_t count) {
+        if (!audio || !count) return;
+        int queued=SDL_GetAudioStreamQueued(audio);
+        if (fast) {
+            // Aim for ~90 ms of playable audio at the speed the core actually
+            // sustains. A fixed requested ratio drains the queue on slow frames.
+            if (!priming && queued==0) { ++underruns; resetAudio(); }
+            const float seconds=float(queued)/(4*sampleRate);
+            if (!priming) {
+                const float target=std::clamp(seconds/.09f,1.f,settings.speedSteps*.5f);
+                ratio+=(target<ratio*.65f ? .18f : .045f)*(target-ratio);
+                SDL_SetAudioStreamFrequencyRatio(audio,ratio);
+            }
+        }
+        // Bound latency if the output device stalls.
+        if (queued<sampleRate*4*ratio*.35f)
+            SDL_PutAudioStreamData(audio,data,int(count*4));
+        else ++drops;
+        if (priming && (!fast || queued+count*4>=sampleRate*4*.09f)) {
+            SDL_ResumeAudioStreamDevice(audio);
+            priming=false;
+        }
+    }
     void volume() {
         if (audio) {
             SDL_SetAudioStreamGain(audio,settings.muted ? 0.f : settings.volume/100.f);
-            SDL_SetAudioStreamFrequencyRatio(audio,fast ? settings.speedSteps / 2.f : 1.f);
+            if (!fast) SDL_SetAudioStreamFrequencyRatio(audio,1.f);
         }
     }
     void open(bool exit = false) {
         active = true;
+        preview=false;
         go(Main);
         viewport();
         if (exit) ask(Exit);
         waitNeutral = true;
         hintUntil = 0;
-        if (audio) SDL_ClearAudioStream(audio);
+        resetAudio();
     }
     void resume() {
         stopEntry();
@@ -176,7 +260,7 @@ struct PreviewMenu {
             try { settings.save(config); dirty = false; error.clear(); }
             catch (...) { error = "Settings could not be saved"; return; }
         }
-        active = confirming = false;
+        preview=active=confirming=false;
         suppressed = true;
         viewport();
     }
@@ -201,15 +285,21 @@ struct PreviewMenu {
             if (active) resume(); else open();
             return;
         }
+        if (preview) {
+            if (key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_RIGHT) changeLayout(key==SDL_SCANCODE_LEFT ? -1 : 1);
+            else if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN) changeLayout(0);
+            else if (select || back) { preview=false; viewport(); }
+            return;
+        }
         if (back) {
             if (!active) open(true);
             else if (confirming) answer(false);
-            else if (page!=Main) go(Main,page==Saves ? 6 : 7);
+            else if (page!=Main) go(Main,page==Saves ? 1 : 7);
             else resume();
             return;
         }
         if (!active) {
-            if (key == SDL_SCANCODE_SPACE) { fast = !fast; if (audio) SDL_ClearAudioStream(audio); volume(); }
+            if (key == SDL_SCANCODE_SPACE) { fast = !fast; resetAudio(); volume(); }
             return;
         }
         const int dx = (key == SDL_SCANCODE_RIGHT) - (key == SDL_SCANCODE_LEFT);
@@ -232,11 +322,12 @@ struct PreviewMenu {
             return;
         }
         if (page==Saves) {
-            if (row==0 || (dx && row<3)) {
-                slot=(slot+(dx ? dx : 1)+10)%10;
+            if (row==0) {
+                if (!dx) return;
+                slot=(slot+dx+10)%10;
                 refreshSlot();
-            } else if (row==1) ask(Store);
-            else if (row==2) {
+            } else if (row==1 && select) ask(Store);
+            else if (row==2 && select) {
                 if (stamp=="Empty") error="Empty state slot"; else ask(Load);
             } else if (row==3) {
                 if (dx) targetProfile=(targetProfile-1+dx+9)%9+1;
@@ -246,31 +337,31 @@ struct PreviewMenu {
                 name=save->profileName(save->profile);
                 if (SDL_StartTextInput(window)) renaming=true;
                 else error="Keyboard unavailable";
-            } else if (row==5 && select) go(Main,6);
+            } else if (row==5 && select) go(Main,1);
             return;
         }
         if (row==0 && select) resume();
-        if (row==1) {
+        if (row==2) {
             settings.volume = std::clamp(settings.volume+dx*5,0,100);
             settings.muted = dx ? false : !settings.muted;
             volume();
             dirty=true;
         }
-        if (row==2) {
+        if (row==3) {
             if (SDL_SetWindowFullscreen(window,!fullscreen)) {
                 fullscreen = !fullscreen;
+                if (!fullscreen) fitWindow();
                 settings.display = fullscreen;
                 dirty = true;
             } else error = "Display mode unavailable";
         }
-        if (row==3) {
+        if (row==4) {
             settings.speedSteps = std::clamp(settings.speedSteps+(dx ? dx : 1),3,16);
             volume();
             dirty = true;
         }
-        if (row==4) { settings.screens.layout=(settings.screens.layout+(dx ? dx : 1)+4)%4; dirty=true; }
-        if (row==5) { settings.screens.swap=!settings.screens.swap; dirty=true; }
-        if (row==6 && select) {
+        if (row==5 || row==6) changeLayout(row==6 ? 0 : dx ? dx : 1);
+        if (row==1 && select) {
             if (save) go(Saves); else error="Import into the library to use profiles";
         } else if (row==7 && select) { column=gamepad; go(Controls); }
         else if (row==8 && select) ask(Exit);
@@ -317,7 +408,21 @@ struct PreviewMenu {
         if (std::abs(y)>std::abs(x)) button(y>0 ? SDL_GAMEPAD_BUTTON_DPAD_DOWN : SDL_GAMEPAD_BUTTON_DPAD_UP);
         else button(x>0 ? SDL_GAMEPAD_BUTTON_DPAD_RIGHT : SDL_GAMEPAD_BUTTON_DPAD_LEFT);
     }
+    std::string profileLabel() const {
+        auto target=save->profileName(targetProfile);
+        if (target.empty()) target="New";
+        return "< "+std::to_string(targetProfile)+"  "+target.substr(0,17)+" >";
+    }
     void pointer(float x,float y,bool click) {
+        if (preview) {
+            const auto pair=screens();
+            x-=(pair.width-300.f)/2;
+            if (!click || y<pair.height-26 || y>=pair.height-2 || x<0 || x>=300) return;
+            if (x<164) changeLayout(x<82 ? -1 : 1);
+            else if (x<232) changeLayout(0);
+            else action(SDL_SCANCODE_RETURN);
+            return;
+        }
         if (!active || capture || renaming || x < 20 || x >= 380) return;
         if (confirming) {
             if (y < 246 || y >= 286 || (x >= 196 && x < 204)) return;
@@ -335,14 +440,19 @@ struct PreviewMenu {
         }
         gamepad = false;
         if (click) {
-            if (!confirming && page==Main && (row==1 || row==3 || row==4) && x>=240)
+            if (!confirming && page==Main && (row==2 || row==4 || row==5) && x>=240)
                 action(x<325 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT);
-            else if (!confirming && page==Saves && (row==0 || row==3) && x>=156 && (x<210 || x>=340))
-                action(x<210 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT);
+            else if (!confirming && page==Saves && (row==0 || row==3) && x>=156) {
+                const int left=368-8*int((row==0 ? slotName().size()+4 : profileLabel().size()));
+                if (x>=344) action(SDL_SCANCODE_RIGHT);
+                else if (x>=left-12 && x<left+20) action(SDL_SCANCODE_LEFT);
+                else if (row==3) action(SDL_SCANCODE_RETURN);
+            }
             else action(SDL_SCANCODE_RETURN);
         }
     }
     bool draw() {
+        if (preview) return drawPreview();
         using namespace ui;
         auto type = controls::glyphType(settings.family);
         if (!paint(panel,2.f,[&](Canvas& c) {
@@ -364,16 +474,17 @@ struct PreviewMenu {
                 text(20,207,request==Store ? (stamp=="Empty" ? "Save the current game state." : "This replaces the existing state.") :
                     request==Reset ? "Restore the default button assignments." : "Unsaved progress will be lost.",palette.highlight);
                 for (int i=0;i<2;++i) {
-                    rect(20+i*184,246,176,40,row==i ? palette.selection : palette.panel);
+                    rect(20+i*184,246,176,40,row==i ? (i && request==Exit ? palette.danger : palette.selection) : palette.panel);
                     std::string caption=i ? label : "Cancel";
-                    text(108+i*184-int(caption.size())*4,262,caption,i && request==Exit ? palette.danger : palette.text);
+                    text(108+i*184-int(caption.size())*4,262,caption,i && request==Exit ? (row==i ? palette.background : palette.danger) : palette.text);
                 }
                 return;
             }
             auto item = [&](int i,int y,std::string title,std::string value) {
-                rect(20,y,360,26,i==row ? palette.selection : palette.panel);
-                if (i==row) rect(20,y,3,26,palette.accent);
-                text(31,y+9,title,i==8 && page==Main ? palette.danger : palette.text);
+                const bool exit=i==8 && page==Main;
+                rect(20,y,360,26,i==row ? (exit ? palette.danger : palette.selection) : palette.panel);
+                if (i==row && !exit) rect(20,y,3,26,palette.accent);
+                text(31,y+9,title,exit ? (i==row ? palette.background : palette.danger) : palette.text);
                 text(368-int(value.size())*8,y+9,value,palette.accent);
             };
             if (page==Controls) {
@@ -404,9 +515,7 @@ struct PreviewMenu {
                 item(0,40,"State slot","< "+slotName()+" >");
                 item(1,69,"Save state","");
                 item(2,98,"Load state","");
-                std::string target=save->profileName(targetProfile);
-                if (target.empty()) target="New";
-                item(3,127,"Switch profile","< "+std::to_string(targetProfile)+"  "+target.substr(0,17)+" >");
+                item(3,127,"Switch profile",profileLabel());
                 item(4,156,"Rename current",renaming ? name+"_" : save->profileName(save->profile));
                 item(5,185,"Back","");
                 text(20,229,"STATE  /  "+slotName(),palette.accent);
@@ -415,13 +524,13 @@ struct PreviewMenu {
                 else c.preview(thumbnail.pixels,thumbnail.width,thumbnail.height,200,344);
             } else {
                 item(0,40,"Resume","");
-                item(1,69,"Volume",settings.muted ? "Muted" : "< "+std::to_string(settings.volume)+"% >");
-                item(2,98,"Display",fullscreen ? "Fullscreen" : "Windowed");
-                item(3,127,"Fast-forward speed","< "+settings.speedLabel()+" >");
-                item(4,156,"Layout",std::string("< ")+layouts[settings.screens.layout]+" >");
-                item(5,185,settings.screens.layout==3 ? "Visible screen" : "Swap screens",
+                item(1,69,"Saves and profiles",save ? "Profile "+std::to_string(save->profile) : "Library only");
+                item(2,98,"Volume",settings.muted ? "Muted" : "< "+std::to_string(settings.volume)+"% >");
+                item(3,127,"Display",fullscreen ? "Fullscreen" : "Windowed");
+                item(4,156,"Fast-forward speed","< "+settings.speedLabel()+" >");
+                item(5,185,"Layout",std::string("< ")+layouts[settings.screens.layout]+" >");
+                item(6,214,settings.screens.layout==3 ? "Visible screen" : "Swap screens",
                     settings.screens.layout==3 ? (settings.screens.swap ? "Lower" : "Upper") : (settings.screens.swap ? "On" : "Off"));
-                item(6,214,"Saves and profiles",save ? "Profile "+std::to_string(save->profile) : "Library only");
                 item(7,243,"Controls","Remap");
                 item(8,272,"Exit game","");
                 text(20,320,"3DS",palette.accent);
@@ -487,6 +596,16 @@ struct PreviewMenu {
     }
     void hints() {
         const auto now = SDL_GetTicks();
+        if (now<noticeUntil && !held) {
+            SDL_FRect box{6,6,float(notice.size()*8+12),20};
+            const auto& p=ui::palette;
+            SDL_SetRenderDrawColor(renderer,p.background.r,p.background.g,p.background.b,255);
+            SDL_RenderFillRect(renderer,&box);
+            SDL_SetRenderDrawColor(renderer,p.accent.r,p.accent.g,p.accent.b,255);
+            SDL_RenderDebugText(renderer,12,12,notice.c_str());
+            SDL_SetRenderDrawColor(renderer,0,0,0,255);
+            return;
+        }
         if (now>=hintUntil && !fast && !held) return;
         if (!fast && !held) { startupHint(); return; }
         auto label = held ? std::string("Hold to exit") : settings.speedLabel();

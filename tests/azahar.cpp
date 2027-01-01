@@ -75,7 +75,7 @@ struct Probe final : Host {
             if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                     event.window.windowID == SDL_GetWindowID(window))) menu.open(true);
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && event.window.windowID == SDL_GetWindowID(window)) {
-                if (stream) SDL_ClearAudioStream(stream);
+                menu.resetAudio();
                 menu.held = false;
                 menu.centre = {};
             }
@@ -269,6 +269,8 @@ struct Probe final : Host {
         menu.action(SDL_SCANCODE_F1);
         check(menu.active && !menu.confirming && menu.draw());
         menu.button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+        check(menu.row==1);
+        menu.button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
         menu.action(SDL_SCANCODE_LEFT);
         check(bindings.volume == 45);
         menu.action(SDL_SCANCODE_RIGHT);
@@ -308,6 +310,16 @@ struct Probe final : Host {
         }
         bindings.screens={};
         menu.open();
+        menu.row=5;
+        for (int i=1;i<=4;++i) {
+            menu.action(SDL_SCANCODE_RIGHT);
+            check(menu.preview && bindings.screens.layout==i%4 && menu.draw());
+            menu.action(SDL_SCANCODE_DOWN);
+            check(bindings.screens.swap && menu.draw());
+            menu.action(SDL_SCANCODE_UP);
+        }
+        menu.action(SDL_SCANCODE_RETURN);
+        check(menu.active && !menu.preview);
         menu.go(PreviewMenu::Controls,4);
         menu.column=0;
         menu.action(SDL_SCANCODE_RETURN);
@@ -331,7 +343,11 @@ struct Probe final : Host {
         };
         menu.open();
         cachePreview();
-        menu.go(PreviewMenu::Saves);
+        menu.row=1;
+        menu.action(SDL_SCANCODE_RETURN);
+        check(menu.page==PreviewMenu::Saves);
+        menu.action(SDL_SCANCODE_RETURN);
+        check(menu.slot==0);
         menu.action(SDL_SCANCODE_RIGHT);
         check(menu.slot==1 && menu.save->profile==(step==1 ? 2 : 1));
         if (step==0) {
@@ -355,8 +371,7 @@ struct Probe final : Host {
             menu.action(SDL_SCANCODE_RETURN);
             menu.action(SDL_SCANCODE_RIGHT);
             menu.action(SDL_SCANCODE_RETURN);
-            check(menu.error=="Slot 1 loaded");
-            menu.resume();
+            check(!menu.active && menu.notice=="Slot 1 loaded");
             return;
         }
         menu.row=3;
@@ -380,8 +395,13 @@ struct Probe final : Host {
             frame.pixels[y*400+x]=uint16_t(((p>>8)&0xf800)|((p>>5)&0x7e0)|((p>>3)&31));
         }
     }
+    Uint64 lastPaint{};
     void video(const void* data, unsigned w, unsigned h, size_t pitch) override {
         if (!texture || !data) return;
+        // Keep emulation and sound running between display refreshes.
+        const auto now=SDL_GetTicksNS();
+        if (menu.fast && now-lastPaint<15000000) { ++frames; return; }
+        lastPaint=now;
         if (hardwareFrame) {
             if (!framebuffer) { failed = true; return; }
             data = gl.read();
@@ -393,6 +413,7 @@ struct Probe final : Host {
             failed = true;
             return;
         }
+        menu.flipped=hardwareFrame;
         if (menu.save) {
             inverted = hardwareFrame;
             latest.resize(400*480);
@@ -407,15 +428,15 @@ struct Probe final : Host {
     }
     void audio(const int16_t* data, size_t count) override {
         samples += count;
-        if (stream && SDL_GetAudioStreamQueued(stream) < 16384)
-            SDL_PutAudioStreamData(stream,data,int(count*4));
+        menu.feedAudio(data,count);
     }
 };
 
 static int preview(int argc, wchar_t** argv) {
     const bool benchmark = argc == 3 && std::wstring_view(argv[2]) == L"--benchmark";
+    const bool speedTest = argc==3 && std::wstring_view(argv[2])==L"--check-speed";
     const bool exercise = argc == 3 && std::wstring_view(argv[2]) == L"--check-profiles";
-    if (argc > 3 || (argc == 3 && !benchmark && !exercise && std::wstring_view(argv[2]) != L"--smoke")) return 2;
+    if (argc > 3 || (argc == 3 && !benchmark && !exercise && !speedTest && std::wstring_view(argv[2]) != L"--smoke")) return 2;
     auto dir = fs::canonical(argv[0]).parent_path();
     const bool generated = argc == 2 && std::wstring_view(argv[1]) == L"--smoke";
     const bool test = generated || argc == 3;
@@ -506,11 +527,13 @@ static int preview(int argc, wchar_t** argv) {
         progress.emplace(data,profile,core.version());
         host.menu.save=&*progress;
     }
+    host.menu.gameFrame=host.texture;
     host.menu.core=&core;
     auto timing = core.load3ds(fixture);
     std::cout << timing.fps << " fps, " << timing.sampleRate << " Hz" << std::endl;
     if (timing.fps <= 0 || timing.sampleRate <= 0) return 5;
     host.sound(int(timing.sampleRate));
+    host.menu.sampleRate=int(timing.sampleRate);
     host.menu.init(host.window,host.renderer,host.stream,host.framebuffer != 0,dir,test);
     if (!test) {
         host.menu.hintUntil = SDL_GetTicks()+5000;
@@ -520,10 +543,11 @@ static int preview(int argc, wchar_t** argv) {
     using namespace std::chrono;
     auto next = steady_clock::now();
     auto started = next;
+    auto sampleStart=next;
     bool playing = false;
     steady_clock::duration paused{};
     std::vector<char> roundTrip;
-    const int target = benchmark ? 3600 : exercise ? 240 : 30;
+    const int target = speedTest ? 3600 : benchmark ? 3600 : exercise ? 240 : 30;
     for (int i=0; !host.shutdown && !host.failed && (test ? i<target : host.poll()); ++i) {
         if (!test && (host.menu.active || !host.focused)) {
             auto before = steady_clock::now();
@@ -533,7 +557,20 @@ static int preview(int argc, wchar_t** argv) {
             if (playing) paused += next-before;
             continue;
         }
+        if (speedTest && (i==120 || i==1080 || i==2160)) {
+            if (host.menu.fast) host.menu.action(SDL_SCANCODE_SPACE);
+            host.bindings.speedSteps=i==120 ? 4 : i==1080 ? 6 : 8;
+            host.menu.action(SDL_SCANCODE_SPACE);
+        }
         core.run();
+        if (speedTest && (i+1)%360==0) {
+            auto tick=steady_clock::now();
+            std::cout << i+1 << " frames, " << host.bindings.speedLabel()
+                      << " actual " << 360/(timing.fps*duration<double>(tick-sampleStart).count())
+                      << " audio ratio " << host.menu.ratio << " underflows " << host.menu.underruns
+                      << " dropped " << host.menu.drops << std::endl;
+            sampleStart=tick;
+        }
         if (exercise && i==target-12) {
             host.checkProfiles(step++,entry);
             std::cout << "Profile check " << step << " passed" << std::endl;
@@ -560,8 +597,12 @@ static int preview(int argc, wchar_t** argv) {
         }
         const double factor = host.menu.fast ? host.bindings.speedSteps / 2.0 : 1.0;
         auto interval = nanoseconds(int64_t(1e9/(timing.fps*factor)));
-        next = std::max(next+interval,steady_clock::now());
-        if (!benchmark && !exercise) std::this_thread::sleep_until(next);
+        // Absorb a late presentation over the next few frames without
+        // replaying a long backlog after a stall.
+        const auto now=steady_clock::now();
+        next=std::max(next+interval,now-2*interval);
+        if (!benchmark && !exercise && next>now)
+            SDL_DelayPrecise(Uint64(duration_cast<nanoseconds>(next-now).count()));
         if (benchmark && (i+1)%60 == 0)
             std::cout << host.frames << " frames in " << duration<double>(steady_clock::now()-started).count()
                       << " s" << std::endl;
