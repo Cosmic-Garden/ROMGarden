@@ -18,7 +18,10 @@ Rectangle {
         verticalAlignment: theme === 1 ? Image.AlignTop : Image.AlignVCenter
         clip: true
     }
+    // Keep palette previews atomic. Only ordinary navigation should fade.
+    Timer { id: paletteChange; interval: 110 }
     onThemeIndexChanged: {
+        if (paletteChange) paletteChange.restart()
         if (logo) logo.requestPaint()
         if (refreshIcon) refreshIcon.requestPaint()
     }
@@ -305,6 +308,40 @@ Rectangle {
         }
         event.accepted = true
     }
+    component Rail: MouseArea {
+        id: rail
+        required property Flickable view
+        readonly property real range: Math.max(0, view.contentHeight - view.height)
+        property real grabOffset: 0
+        x: view.x + view.width + 2; y: view.y
+        width: 18; height: view.height
+        visible: view.visible && range > 1 && height > 0
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        function seek(position) {
+            const fraction = (position - grabOffset) / Math.max(1, height - thumb.height)
+            view.contentY = view.originY + range * Math.max(0, Math.min(1, fraction))
+        }
+        onPressed: mouse => {
+            view.cancelFlick()
+            grabOffset = mouse.y >= thumb.y && mouse.y <= thumb.y + thumb.height ? mouse.y - thumb.y : thumb.height / 2
+            seek(mouse.y)
+        }
+        onPositionChanged: mouse => { if (pressed) seek(mouse.y) }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 4; height: parent.height; radius: 2; color: root.colors.edge; opacity: 0.45
+        }
+        Rectangle {
+            id: thumb
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: rail.containsMouse || rail.pressed ? 8 : 6; radius: 4
+            height: Math.min(rail.height, Math.max(28, rail.height * rail.view.visibleArea.heightRatio))
+            y: (rail.height - height) * Math.min(1, Math.max(0,
+                (rail.view.contentY - rail.view.originY) / Math.max(1, rail.range)))
+            color: rail.containsMouse || rail.pressed || rail.view.moving ? root.mint : root.quiet
+            Behavior on color { enabled: !paletteChange.running && !themePanel.visible; ColorAnimation { duration: 90 } }
+        }
+    }
     component Label: Text {
         color: root.colors.text
         font.family: "Segoe UI"
@@ -448,7 +485,10 @@ Rectangle {
         signal clicked()
         signal hovered()
         width: captionText.implicitWidth + 30; height: 36; radius: 8
-        color: selected ? (removal ? "#552833" : root.colors.selection) : !root.controller && area.containsMouse ? root.colors.selection : root.colors.panel
+        readonly property bool hot: !root.controller && area.containsMouse
+        readonly property color warning: Qt.tint(root.colors.panel, Qt.rgba(root.colors.danger.r, root.colors.danger.g, root.colors.danger.b, 0.20))
+        color: selected || hot ? (removal ? warning : root.colors.selection) : root.colors.panel
+        Behavior on color { enabled: !paletteChange.running && !themePanel.visible; ColorAnimation { duration: 95 } }
         Label {
             id: captionText
             anchors.centerIn: parent
@@ -608,7 +648,9 @@ Rectangle {
         function clear() { input.clear() }
         function begin() { input.forceActiveFocus(); input.selectAll() }
         height: 36; radius: 8; color: root.colors.panel
-        border.color: input.activeFocus ? root.mint : root.colors.edge
+        border.color: input.activeFocus ? root.mint : searchHover.hovered && !root.controller ? root.quiet : root.colors.edge
+        Behavior on border.color { enabled: !paletteChange.running && !themePanel.visible; ColorAnimation { duration: 90 } }
+        HoverHandler { id: searchHover }
         Label {
             x: 12; anchors.verticalCenter: parent.verticalCenter; color: root.quiet
             visible: !input.text && !input.activeFocus
@@ -619,7 +661,8 @@ Rectangle {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: parent.right; anchors.rightMargin: 34
             anchors.verticalCenter: parent.verticalCenter
-            color: "white"; clip: true; font.pixelSize: 15; selectByMouse: true
+            color: root.colors.text; clip: true
+            font.family: "Segoe UI"; selectionColor: root.mint; selectedTextColor: root.colors.background; font.pixelSize: 15; selectByMouse: true
             Keys.onEscapePressed: { clear(); root.forceActiveFocus() }
             Keys.onDownPressed: root.forceActiveFocus()
             Keys.onReturnPressed: event => { event.accepted = true; root.forceActiveFocus() }
@@ -732,6 +775,7 @@ Rectangle {
             case "rollback": return ["","...#","..#",".#######","..#.....#","...#....#","........#","...#####"]
             case "rename": return ["......##",".....#.##","....#.#.#","...#...#","..#...#",".#...#",".##.#",".###","###..####"]
             case "art": return ["#########","#.......#","#.#.....#","#.....#.#","#....#.##","#..##...#","#.#.....#","##......#","#########"]
+            case "search": return ["..###",".#...#","#.....#","#.....#","#.....#",".#...#","..###.#",".......#","........#"]
             case "star": return ["....#","...#.#","...#.#","###...###",".#.....#","..#...#","..#.#.#",".#.#.#.#",".##...##"]
             case "cancel": return ["#.......#",".#.....#","..#...#","...#.#","....#","...#.#","..#...#",".#.....#","#.......#"]
             default: return ["...###","#########",".#.....#",".#.#.#.#",".#.#.#.#",".#.#.#.#",".#.#.#.#",".#.....#","..#####"]
@@ -766,7 +810,8 @@ Rectangle {
         HoverHandler { id: tabHover }
         Rectangle {
             anchors.fill: parent; radius: 6; color: Qt.rgba(root.mint.r,root.mint.g,root.mint.b,0.12)
-            visible: tabHover.hovered && !root.controller && !parent.selected
+            opacity: tabHover.hovered && !root.controller && !parent.selected ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 90 } }
         }
     }
     Row {
@@ -838,7 +883,7 @@ Rectangle {
             width: tools.dropdownWidth; caption: root.menuLabel(false, root.platform) + "     "
             selected: (root.platformOpen && !root.sorting) || root.platform !== 0
             Label {
-                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
                 text: root.platformOpen && !root.sorting ? "▴" : "▾"; color: root.mint
             }
             onClicked: root.openPlatforms()
@@ -870,8 +915,11 @@ Rectangle {
                         required property int index
                         required property string modelData
                         width: options.width; height: 36; radius: 6
-                        color: root.highlighted === index ? root.colors.edge : "transparent"
-                        Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: root.menuLabel(root.sorting, option.index) }
+                        readonly property bool active: root.highlighted === index
+                        color: active ? root.colors.selection : "transparent"
+                        Behavior on color { enabled: !paletteChange.running && !themePanel.visible; ColorAnimation { duration: 80 } }
+                        Rectangle { width: 3; height: 20; y: 8; radius: 1; color: root.mint; visible: option.active }
+                        Label { x: 10; width: parent.width-32; color: option.active ? root.mint : root.colors.text; anchors.verticalCenter: parent.verticalCenter; text: root.menuLabel(root.sorting, option.index) }
                         Label { anchors.right: parent.right; anchors.rightMargin: 7; anchors.verticalCenter: parent.verticalCenter; text: "✓"; color: root.mint; visible: (root.sorting ? root.sortOrder : root.platform) === option.index }
                         MouseArea {
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -883,6 +931,7 @@ Rectangle {
             }
         }
     }
+    Rail { view: grid; objectName: "libraryRail" }
     GridView {
         id: grid
         objectName: "libraryGrid"
@@ -906,6 +955,8 @@ Rectangle {
                 color: highlighted ? root.colors.selection : root.colors.panel
                 border.width: highlighted ? 3 : 1
                 border.color: highlighted ? root.mint : root.colors.edge
+                Behavior on color { enabled: !paletteChange.running && !themePanel.visible; ColorAnimation { duration: 100 } }
+                Behavior on border.color { enabled: !paletteChange.running && !themePanel.visible; ColorAnimation { duration: 85 } }
                 Rectangle {
                     id: art
                     x: root.list ? 6 : 4; y: root.list ? 6 : 4; width: root.list ? 52 : parent.width-8; height: root.list ? 48 : parent.height-74
@@ -989,7 +1040,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: 26; height: 26; radius: 6
                         visible: starArea.containsMouse
-                        color: starArea.pressed ? "#59482d" : "#393630"
+                        color: Qt.tint(root.colors.panel, Qt.rgba(root.colors.highlight.r, root.colors.highlight.g, root.colors.highlight.b, starArea.pressed ? 0.28 : 0.12))
                         border.color: root.colors.highlight
                     }
                     Canvas {
@@ -1029,12 +1080,50 @@ Rectangle {
                 }
             }
         }
-        Label {
-            anchors.centerIn: parent; visible: !grid.count
-            text: search.text || root.platform ? "No matching games" : root.section === 1 ? "Star a game to add it here" :
-                root.section === 2 ? "Use Add or remove games to fill this collection" :
-                "Choose Import or drop a ROM, patch or folder here."
-            color: root.quiet
+        Column {
+            id: emptyState
+            objectName: "libraryEmpty"
+            anchors.centerIn: parent
+            width: parent.width; spacing: 6
+            visible: !grid.count
+            readonly property bool filtered: !!search.text || root.platform !== 0
+            Item {
+                width: 132; height: 92; anchors.horizontalCenter: parent.horizontalCenter
+                Rectangle { x: 12; y: 78; width: 108; height: 4; color: root.colors.edge }
+                Rectangle { x: 28; y: 82; width: 76; height: 4; color: root.colors.panel }
+                Rectangle { x: 46; y: 58; width: 40; height: 20; color: root.colors.selection }
+                Rectangle { x: 42; y: 50; width: 48; height: 8; color: root.mint }
+                Rectangle { x: 50; y: 62; width: 4; height: 12; color: root.colors.edge }
+                Sprout { x: 38; y: -1; width: 55; height: 55; visible: !emptyState.filtered && root.section === 0 }
+                ActionIcon {
+                    x: 57; y: 17; scale: 2
+                    visible: emptyState.filtered || root.section !== 0
+                    kind: emptyState.filtered ? "search" : root.section === 1 ? "star" : "folder"
+                    ink: root.section === 1 && !emptyState.filtered ? root.colors.highlight : root.mint
+                }
+                Repeater {
+                    model: [ [16,34], [100,12], [114,52] ]
+                    Item {
+                        required property var modelData
+                        x: modelData[0]; y: modelData[1]
+                        Rectangle { x: 4; width: 2; height: 10; color: root.colors.highlight }
+                        Rectangle { y: 4; width: 10; height: 2; color: root.colors.highlight }
+                    }
+                }
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                font.pixelSize: 20; font.weight: Font.DemiBold
+                text: emptyState.filtered ? "No matching games" : root.section === 1 ? "No favourites yet" :
+                    root.section === 2 ? "This collection is empty" : "Your library is empty"
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter; color: root.quiet
+                text: emptyState.filtered ? (root.platform ? "Try another platform or choose All platforms." : "Try another title or clear your search.") :
+                    root.section === 1 ? "Star a game in All games to add it here." :
+                    root.section === 2 ? "Choose Add or remove games to fill this collection." :
+                    "Choose Import or drop a ROM, patch or folder here."
+            }
         }
     }
     Label { x: 32; y: parent.height-48; text: catalog.status; color: root.mint; width: Math.max(0, prompts.x-48) }
@@ -1369,7 +1458,8 @@ Rectangle {
                 visible: collectionsPanel.editing
                 TextInput {
                     id: field
-                    anchors.fill: parent; anchors.margins: 10; color: "white"; clip: true
+                    anchors.fill: parent; anchors.margins: 10; color: root.colors.text; clip: true
+                    font.family: "Segoe UI"; selectionColor: root.mint; selectedTextColor: root.colors.background
                     maximumLength: 40; font.pixelSize: 15; selectByMouse: true
                     Keys.onPressed: event => {
                         if ([Qt.Key_Return,Qt.Key_Enter,Qt.Key_Escape,Qt.Key_Down,Qt.Key_Up].includes(event.key)) {
@@ -1385,6 +1475,7 @@ Rectangle {
                 x: 28; y: 92; width: 444
                 onTextChanged: if (visible) collectionsPanel.filterGames()
             }
+            Rail { view: optionsList }
             ListView {
                 id: optionsList
                 x: 28; y: collectionsPanel.editing || pickerSearch.visible ? 144 : 92; width: 444; height: parent.height-y-54
@@ -1404,7 +1495,7 @@ Rectangle {
                     }
                     Label {
                         text: modelData[2] || ""; color: text === "Add" ? root.mint : text === "Remove" ? root.colors.danger : root.quiet
-                        anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
                     }
                 }
             }
@@ -1503,6 +1594,7 @@ Rectangle {
                 visible: !bin.pending; x: 24; y: 98; width: 612; height: parent.height-210
                 color: root.colors.background; radius: 8
             }
+            Rail { view: entries }
             ListView {
                 id: entries
                 visible: !bin.pending
@@ -1533,7 +1625,7 @@ Rectangle {
                         required property int index
                         required property string modelData
                         caption: modelData; selected: bin.actionIndex === index
-                        color: selected ? (removal ? "#552833" : root.colors.selection) : root.colors.background
+                        color: selected ? (removal ? warning : root.colors.selection) : root.colors.background
                         removal: modelData === "Delete permanently" || modelData === "Empty bin"
                         border.color: selected ? (removal ? root.colors.danger : root.mint) : root.colors.edge
                         onHovered: if (!bin.pending) bin.actionIndex = index
@@ -1630,7 +1722,7 @@ Rectangle {
                         readonly property string title: action === "star" ? (root.game && root.game.starred ?
                             "Remove favourite" : "Add favourite") : modelData[0]
                         Accessible.name: title
-                        color: selected ? (removal ? "#552833" : root.colors.selection) : root.colors.panel
+                        color: selected ? (removal ? warning : root.colors.selection) : root.colors.panel
                         width: gameSheet.actionWidth; height: gameSheet.step-4
                         selected: root.choice === index
                         removal: action === "askRemove" || action === "remove"
@@ -1695,6 +1787,7 @@ Rectangle {
             Label { x: 40; y: 186; color: root.quiet; text: "Last played" }
             Label { x: 244; y: 186; color: root.quiet; text: "Profile" }
             Label { anchors.right: parent.right; anchors.rightMargin: 40; y: 186; color: root.quiet; text: "Duration" }
+            Rail { view: recent }
             ListView {
                 id: recent
                 objectName: "historyList"

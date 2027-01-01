@@ -392,6 +392,9 @@ int main(int argc, char** argv) {
         QCoreApplication::sendEvent(&view,&typeName);
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().isEmpty();
+        auto emptyLibrary = view.rootObject()->findChild<QQuickItem*>("libraryEmpty");
+        ok &= emptyLibrary && emptyLibrary->isVisible();
+        if (preview) view.grabWindow().save("empty-collection.png");
         key(Qt::Key_Up);
         auto searchFor = [&](const QString& text) {
             key(Qt::Key_Slash);
@@ -538,7 +541,10 @@ int main(int argc, char** argv) {
         ok &= catalog.games().size() == 1;
         searchFor("zzz");
         ok &= catalog.games().isEmpty();
+        ok &= emptyLibrary && emptyLibrary->isVisible();
+        if (preview) view.grabWindow().save("empty-search.png");
         searchFor("orchard");
+        ok &= emptyLibrary && !emptyLibrary->isVisible();
         ok &= catalog.games().size() == 1;
         key(Qt::Key_V);
         ok &= view.rootObject()->property("list").toBool();
@@ -773,6 +779,24 @@ int main(int argc, char** argv) {
               catalog.games().value(index()).toMap()["id"].toString() == selected &&
               grid->property("contentY").toDouble() > 0;
         if (preview) view.grabWindow().save("scrolled.png");
+        auto rail = view.rootObject()->findChild<QQuickItem*>("libraryRail");
+        if (rail && rail->isVisible()) {
+            auto dragRail = [&](QEvent::Type type, qreal y) {
+                const auto pos = rail->mapToScene(QPointF(rail->width()/2,y));
+                QMouseEvent event(type,pos,view.mapToGlobal(pos.toPoint()),
+                    type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                    type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,Qt::NoModifier);
+                QCoreApplication::sendEvent(&view,&event);
+            };
+            dragRail(QEvent::MouseButtonPress,rail->height()-2);
+            const auto bottom = grid->property("contentY").toReal();
+            dragRail(QEvent::MouseMove,2);
+            dragRail(QEvent::MouseButtonRelease,2);
+            ok &= bottom > 0 && grid->property("contentY").toReal() < bottom;
+        } else {
+            qWarning("Missing scroll bar for overflowing library");
+            ok = false;
+        }
         holdExit(true,10);
         holdExit(false,70);
         ok &= !view.rootObject()->property("importing").toBool();
