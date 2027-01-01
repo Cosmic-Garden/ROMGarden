@@ -85,6 +85,7 @@ void Menu::open(const Settings& settings, bool lostPad) {
     confirmExit = false;
     confirmRestart = confirmShortcut = false;
     importPath.clear();
+    profilePrompt = SaveAction::None;
     confirmSwitch = confirmState = confirmDelete = false;
     exitFromGame = false;
     waitForCenter = true;
@@ -101,7 +102,7 @@ void Menu::requestExit(const Settings& settings, bool controller) {
 void Menu::moveStick(int x, int y, Uint64 now) {
     // The import prompt tracks real axis events, not held navigation repeats.
     if (pending == SaveAction::ImportSave) return;
-    if (capturing || confirmExit || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
+    if (capturing || profilePrompt != SaveAction::None || confirmExit || confirmSwitch || confirmDelete || confirmRestart || confirmShortcut) {
         waitForCenter = true;
         return;
     }
@@ -241,6 +242,7 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
     bool left = key == SDL_SCANCODE_LEFT || pad == SDL_GAMEPAD_BUTTON_DPAD_LEFT;
     bool right = key == SDL_SCANCODE_RIGHT || pad == SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
     int delta = (up || left) ? -1 : (down || right) ? 1 : 0;
+    if (action != SaveAction::None) return;
     notice.clear();
     if (pending == SaveAction::ImportSave) {
         if (cancel || select) {
@@ -270,6 +272,14 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
             pending = SaveAction::None;
         }
         if (select || cancel) { confirmState = false; waitForCenter = true; }
+        return;
+    }
+    if (profilePrompt != SaveAction::None) {
+        if (select || cancel) {
+            if (select && !cancel) action = profilePrompt;
+            profilePrompt = SaveAction::None;
+            waitForCenter = true;
+        }
         return;
     }
     if (confirmSwitch) {
@@ -312,6 +322,18 @@ void Menu::handlePicker(const SDL_Event& e, bool select, bool cancel) {
     }
     if (pending == SaveAction::Switch) {
         target = 1 + (target - 1 + delta + 9) % 9;
+        if (deletedProfiles[target]) {
+            if (select) profilePrompt = SaveAction::RestoreProfile;
+            return;
+        }
+        if (target != profile) {
+            const bool empty = names[target].empty();
+            if (pad == SDL_GAMEPAD_BUTTON_NORTH ||
+                key == (empty ? SDL_SCANCODE_D : SDL_SCANCODE_DELETE)) {
+                profilePrompt = empty ? SaveAction::DuplicateProfile : SaveAction::DeleteProfile;
+                return;
+            }
+        }
         if (key == SDL_SCANCODE_F2 || pad == SDL_GAMEPAD_BUTTON_WEST) {
             renaming = true;
             editName = names[target];
@@ -993,6 +1015,28 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             prompt(300,262,cancelButton,"Esc","Cancel");
             return;
         }
+        if (profilePrompt != SaveAction::None) {
+            const bool copy = profilePrompt == SaveAction::DuplicateProfile;
+            const bool remove = profilePrompt == SaveAction::DeleteProfile;
+            text(32,42,"SAVES  /  PROFILES",true);
+            text(32,82,copy ? "Duplicate current save?" : remove ? "Delete profile?" : "Restore profile?");
+            r.color(27,37,51);
+            r.fill({32,108,416,62});
+            text(46,121,copy ? "From " + std::to_string(profile) + " / " + names[profile] :
+                "Profile " + std::to_string(target) + " / " + names[target],true);
+            text(46,146,copy ? "To empty profile " + std::to_string(target) :
+                remove ? "You can restore this slot later." : "Restore to the original slot.");
+            text(32,194,copy ? "Copies only your last in-game save." :
+                "Includes saves, states, backups and cheats.");
+            text(32,216,copy ? "Playtime starts at zero." : "Your current game stays open.");
+            r.color(remove ? 88 : 35,remove ? 40 : 67,remove ? 48 : 60);
+            r.fill({32,260,212,42});
+            r.color(37,49,66);
+            r.fill({284,260,164,42});
+            prompt(48,277,acceptButton,"Enter",copy ? "Duplicate" : remove ? "Delete" : "Restore");
+            prompt(300,277,cancelButton,"Esc","Cancel");
+            return;
+        }
         if (confirmSwitch) {
             text(32, 86, "Switch profile?", true);
             text(32, 124, "Current   " + std::to_string(profile) + " / " + names[profile]);
@@ -1038,7 +1082,16 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
         bool store = pending == SaveAction::Store;
         text(24, 19, profiles ? "Switch profile" : restore ? "Restore backup" :
             store ? "Save state" : "Load state", true);
-        if (profiles) prompt(315,19,SDL_GAMEPAD_BUTTON_WEST,"F2","Rename");
+        if (profiles) {
+            if (!deletedProfiles[target]) {
+                prompt(315,19,SDL_GAMEPAD_BUTTON_WEST,"F2","Rename");
+                if (target != profile) {
+                    const bool empty = names[target].empty();
+                    prompt(24,241,SDL_GAMEPAD_BUTTON_NORTH,empty ? "D" : "Del",
+                           empty ? "Duplicate current save here" : "Delete profile");
+                }
+            }
+        }
         else if (restore) prompt(310,19,SDL_GAMEPAD_BUTTON_WEST,"Del","Delete");
         else text(226,19,names[profile]);
         const bool slots = !profiles && !restore;
@@ -1066,7 +1119,10 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
                 text(44,y,std::to_string(i+1),highlight);
                 text(80,y,names[i+1].empty() ? "New profile" : names[i+1],highlight);
                 text(275,y,times[i+1],highlight);
-                if (profile == i+1) text(376,y,"Playing",true);
+                if (deletedProfiles[i+1]) {
+                    r.color(255,158,158);
+                    r.text(376,float(y),"Deleted");
+                } else if (profile == i+1) text(376,y,"Playing",true);
             } else if (restore) {
                 text(44,y,backups[i].substr(0,28),highlight);
                 if (highlight) text(333,y,std::to_string(i+1)+" / "+std::to_string(count));
@@ -1076,13 +1132,13 @@ void Menu::paint(ui::Canvas& r, SDL_Gamepad* pad) const {
             }
         }
         std::string help;
-        if (profiles) help = target == profile ? "Choose another profile to switch." : "Switching restarts the game. Save in-game first.";
+        if (profiles) help = deletedProfiles[target] ? "Restore this profile to use it again." : target == profile ? "Choose an empty slot to duplicate this save." : "Switching restarts the game. Save in-game first.";
         else if (restore) help = "Back up current progress, restore and restart.";
         else if (store) help = stateTimes[slot] == "Empty" ? "Save this moment in the selected slot." :
             "Confirm to overwrite the selected state.";
         else help = stateTimes[slot] == "Empty" ? "Choose a slot with a saved state." : "Loading replaces the current session.";
         text(24,267,notice.empty() ? help : notice.substr(0,53),true);
-        prompt(24,313,acceptButton,"Enter",restore ? "Confirm" : "Select");
+        prompt(24,313,acceptButton,"Enter",restore ? "Confirm" : profiles && deletedProfiles[target] ? "Restore" : "Select");
         prompt(315,313,cancelButton,"Esc","Cancel");
         return;
     }

@@ -138,6 +138,15 @@ struct Session {
                 check(ok);
                 screenshotSaved = true;
                 menu.notice = "Saved. Choose Open screenshots folder to view.";
+            } else if (action == SaveAction::DuplicateProfile) {
+                save->duplicateTo(menu.target,capacity);
+                menu.notice = "In-game save copied. Select to switch.";
+            } else if (action == SaveAction::DeleteProfile) {
+                save->deleteProfile(menu.target);
+                menu.notice = "Profile deleted. Select to restore.";
+            } else if (action == SaveAction::RestoreProfile) {
+                save->restoreProfile(menu.target);
+                menu.notice = "Profile restored. Select to switch.";
             } else if (action == SaveAction::Rename) {
                 save->renameProfile(menu.target, menu.editName);
                 menu.notice = "Profile name saved.";
@@ -203,7 +212,10 @@ struct Session {
                     menu.previews[i] = save->preview(i);
                     if (i) menu.times[i] = durationText(save->playtime(i));
                     menu.stateTimes[i] = save->stateTime(i);
-                    if (i) menu.names[i] = save->profileName(i);
+                    if (i) {
+                        menu.deletedProfiles[i] = save->deleted(i);
+                        menu.names[i] = save->profileName(i);
+                    }
                 }
                 menu.backups = save->backups();
                 menu.backupIndex = 0;
