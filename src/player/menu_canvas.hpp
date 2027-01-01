@@ -91,6 +91,21 @@ public:
         Gdiplus::Pen pen(ink, 1.25f);
         graphics.DrawEllipse(&pen, x, y, 12.f, 12.f);
     }
+    void preview(const std::vector<uint16_t>& pixels, int w, int h, int x, int y) {
+        if (w <= 0 || h <= 0 || pixels.size() != size_t(w*h)) return;
+        std::vector<Uint32> argb(pixels.size());
+        if (!SDL_ConvertPixels(w,h,SDL_PIXELFORMAT_RGB565,pixels.data(),w*2,
+                               SDL_PIXELFORMAT_ARGB8888,argb.data(),w*4)) return;
+        Gdiplus::Bitmap image(w,h,w*4,PixelFormat32bppARGB,reinterpret_cast<BYTE*>(argb.data()));
+        const auto saved = graphics.Save();
+        const float fit = std::min(164.f/w,192.f/h);
+        const float dw = w*fit, dh = h*fit;
+        graphics.SetInterpolationMode(fit*scale < 1.f ? Gdiplus::InterpolationModeHighQualityBilinear
+                                                     : Gdiplus::InterpolationModeNearestNeighbor);
+        graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        graphics.DrawImage(&image,x-dw/2,y-dh/2,dw,dh);
+        graphics.Restore(saved);
+    }
     void text(float x, float y, const std::string& value) {
         if (value.empty()) return;
         static const PixelFont font;

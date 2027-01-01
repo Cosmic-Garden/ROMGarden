@@ -13,7 +13,22 @@ You can also place a game beside the applications and refresh with F5.
 Select a game and choose Play. No games or firmware are included.
 
 During play, press F1 or tap the DualSense touchpad for settings and controls.
-Press Esc or hold the touchpad for one second to request exit.
+Press Esc on the keyboard or hold the touchpad for one second to request exit.
+Without a touchpad, press View and Menu (Xbox), Minus and Plus (Nintendo),
+or Back and Start together. Tap for settings or hold for one second to exit.
+To correct button labels, right-click the library tray icon > Controller layout.
+Open Collections (C) to choose or create a folder. Use the keyboard to name
+it. Inside a folder, choose Add or remove games to change its contents.
+Choose Play history on a game card to see recent sessions.
+The Saves tab shows session and profile playtime. Highlight a state slot
+to preview its saved frame. Older states may have no preview.
+In Saves > Switch profile, highlight an empty slot and press keyboard D
+or DualSense Triangle to copy the current in-game save. Delete or Triangle
+on an inactive profile opens a deletion prompt. Select Deleted to restore.
+To free a deleted slot, press keyboard Delete or DualSense Triangle again
+and confirm Delete forever. This permanently erases all profile progress.
+Use Saves to export to a new .sav file or import a raw .sav or .srm for
+the same game. Import backs up any existing save and restarts the game.
 Save in the game before closing. Save states are separate snapshots and
 may be incompatible with another core version.
 
@@ -23,7 +38,7 @@ L2 to touch. X and Y default to C and V or Triangle and Square.
 DS settings are separate from Game Boy settings. Change DS layout, screen
 gap and screen order per game in Settings. F2 swaps screens. Hold F3 to
 simulate blowing into the microphone. Custom bindings take priority.
-DS supports Action Replay codes and IPS, BPS and UPS patches. Back up
+DS supports Action Replay codes and IPS, BPS, UPS and xDelta patches. Back up
 your progress first. Multiplayer and DSi games are not supported.
 
 Before updating, close both apps and back up the whole folder, including

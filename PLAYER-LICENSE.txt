@@ -19,7 +19,7 @@ Covered material
   tests/ds_fixture.hpp and tests/smoke.ps1
 
 The copyright holders offer CMakeLists.txt, assets/version.rc.in,
-src/shared/game_lock.hpp and src/shared/save_size.hpp under either
+src/shared/controller.hpp, src/shared/game_lock.hpp and src/shared/save_size.hpp under either
 GPL-3.0-only or the ROMGarden Noncommercial License 1.0, at your choice.
 The Player uses the GPL grant.
 The separate launcher uses the noncommercial grant.

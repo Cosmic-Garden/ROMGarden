@@ -3,6 +3,7 @@
 #include "save.hpp"
 #include <algorithm>
 #include <fstream>
+#include <nlohmann/json.hpp>
 #include <iostream>
 #include <process.h>
 
@@ -35,6 +36,15 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         Save save(game, 1, version);
         save.restore(core.saveRam());
         save.remember();
+        std::ofstream(first/"cheats.json") << "{\"profile\":1,\"rom\":\"" << game.filename().string()
+            << "\",\"codes\":\"82000000 0001\"}";
+        auto groups = save.cheatGroups();
+        EXPECT(groups[0].codes == "82000000 0001" && !groups[0].enabled);
+        groups[4] = {"Alternate","82000002 0002",true};
+        save.saveCheats(groups);
+        auto reopened = save.cheatGroups();
+        EXPECT(reopened[0].codes == groups[0].codes && reopened[4].name == "Alternate");
+        EXPECT(!reopened[4].enabled && reopened[4].codes == groups[4].codes);
         save.renameProfile(1, "First");
         save.renameProfile(2, "Second");
         EXPECT(save.profileName(1) == "First" && save.profileName(2) == "Second");
@@ -49,6 +59,29 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         state = core.snapshot();
         save.writeState(0, state);
         save.writeState(9, state);
+        EXPECT(save.preview(9).pixels.empty());
+        std::vector<uint16_t> pixels(128*192,0x07e0);
+        save.writeState(9,state,pixels,128,192);
+        EXPECT(save.preview(9).pixels == pixels);
+        pixels.resize(240*160);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint16_t(i);
+        save.writeState(9,state,pixels,240,160);
+        auto gbaPreview = save.preview(9);
+        EXPECT(gbaPreview.width == 240 && gbaPreview.height == 160 && gbaPreview.pixels == pixels);
+        pixels.resize(256*384);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint16_t(i*37);
+        save.writeState(9,state,pixels,256,384);
+        auto image = save.preview(9);
+        EXPECT(image.width == 256 && image.height == 384 && image.pixels == pixels);
+        EXPECT(save.readState(9) == state);
+        std::ofstream(first / "States/slot-9.state.preview",std::ios::binary).put('!');
+        EXPECT(save.preview(9).pixels.empty() && save.readState(9) == state);
+        save.recordPlay(61000);
+        save.recordPlay(500);
+        auto stats = nlohmann::json::parse(std::ifstream(first/"profile.json"));
+        EXPECT(stats.at("sessionCount") == 1 && stats.at("longestMs") == 61500);
+        EXPECT(stats.at("sessions").size() == 1 && stats.at("sessions")[0].at("ms") == 61500);
+        EXPECT(save.playtime(1) == 61500 && save.playtime(2) == 0);
         EXPECT(save.stateTime(0) != "Empty" && save.stateTime(1) == "Empty");
         EXPECT(save.readState(9) == state);
         ram[0] = 23;
@@ -65,6 +98,96 @@ void exercise(const fs::path& dll, const fs::path& root, std::vector<char> rom) 
         rejects([&]{ save.recover(name, ram.size()); });
         EXPECT(std::ifstream(native, std::ios::binary).get() == 10);
         rejects([&]{ Save busy(game, 1, version); });
+        {
+            Save transfer(game,3,version);
+            std::vector<char> memory(ram.size(),0);
+            transfer.restore(memory);
+            auto exported = game / "transfer.sav";
+            rejects([&]{ transfer.exportNative(exported); });
+            memory[0] = 31;
+            transfer.flush(memory);
+            transfer.exportNative(exported);
+            memory[0] = 42;
+            transfer.flush(memory);
+            rejects([&]{ transfer.exportNative(exported); });
+            auto invalid = game / "short.srm";
+            std::ofstream(invalid).put('x');
+            rejects([&]{ transfer.importNative(invalid,memory.size()); });
+            EXPECT(transfer.backups().empty());
+            transfer.importNative(exported,memory.size());
+            transfer.restore(memory);
+            EXPECT(memory[0] == 31 && transfer.backups().size() == 1);
+            auto original = transfer.backups().front();
+            rejects([&]{ transfer.deleteBackup("../"+original); });
+            transfer.recover(original,memory.size());
+            transfer.restore(memory);
+            EXPECT(memory[0] == 42);
+            transfer.deleteBackup(original);
+            rejects([&]{ transfer.deleteBackup(original); });
+            EXPECT(transfer.backups().size() == 1 && fs::exists(exported));
+        }
+        rejects([&]{ save.deleteProfile(1); });
+        rejects([&]{ save.duplicateTo(2,ram.size()); });
+        rejects([&]{ save.duplicateTo(10,ram.size()); });
+        save.duplicateTo(4,ram.size());
+        EXPECT(save.profileName(4) == "Copy of First" && save.playtime(4) == 0);
+        EXPECT(Save::selected(game) == 1);
+        {
+            Save copy(game,4,version);
+            std::vector<char> memory(ram.size());
+            copy.restore(memory);
+            EXPECT(memory.front() == 10 && copy.backups().empty());
+            EXPECT(copy.cheatGroups()[0].codes.empty());
+            rejects([&]{ copy.readState(0); });
+            rejects([&]{ save.deleteProfile(4); });
+            memory[0] = 57;
+            copy.flush(memory);
+            copy.backup();
+            copy.writeState(0,state);
+            copy.saveCheats(groups);
+            copy.recordPlay(82000);
+            copy.remember();
+        }
+        EXPECT(Save::selected(game) == 4);
+        save.deleteProfile(4);
+        EXPECT(save.deleted(4) && Save::selected(game) == 1);
+        rejects([&]{ Save blocked(game,4,version); });
+        rejects([&]{ save.duplicateTo(4,ram.size()); });
+        rejects([&]{ save.renameProfile(4,"Hidden"); });
+        EXPECT(!fs::exists(game/"Profiles/4"));
+        save.restoreProfile(4);
+        rejects([&]{ save.restoreProfile(4); });
+        {
+            Save restored(game,4,version);
+            std::vector<char> memory(ram.size());
+            restored.restore(memory);
+            EXPECT(memory.front() == 57 && restored.readState(0) == state);
+            EXPECT(restored.backups().size() == 1 && restored.playtime(4) == 82000);
+            EXPECT(restored.cheatGroups()[4].name == "Alternate");
+        }
+        EXPECT(std::ifstream(native,std::ios::binary).get() == 10);
+        for (int i = 1; i <= 11; ++i) {
+            Save next(game,4,version);
+            next.recordPlay(i);
+        }
+        stats = nlohmann::json::parse(std::ifstream(game/"Profiles/4/profile.json"));
+        EXPECT(stats.at("sessionCount") == 12 && stats.at("longestMs") == 82000);
+        EXPECT(stats.at("sessions").size() == 10 && stats.at("sessions")[0].at("ms") == 2);
+        EXPECT(save.playtime(4) == 82066);
+        rejects([&]{ save.purgeProfile(1,1); });
+        rejects([&]{ save.purgeProfile(4,1); });
+        save.deleteProfile(4);
+        const auto deletedId = save.deletedIdentity(4);
+        EXPECT(deletedId != 0);
+        rejects([&]{ save.purgeProfile(4,deletedId+1); });
+        EXPECT(save.deleted(4));
+        save.purgeProfile(4,deletedId);
+        EXPECT(!save.deleted(4) && save.profileName(4).empty() && save.playtime(4) == 0);
+        rejects([&]{ save.restoreProfile(4); });
+        save.duplicateTo(4,ram.size());
+        rejects([&]{ save.purgeProfile(4,deletedId); });
+        EXPECT(save.profileName(4) == "Copy of First" && Save::selected(game) == 1);
+        EXPECT(std::ifstream(native,std::ios::binary).get() == 10);
         Save other(game, 2, version);
         rejects([&]{ save.renameProfile(2, "Busy"); });
         other.remember();

@@ -1,5 +1,6 @@
 #pragma once
 #include <QDir>
+#include <QJsonObject>
 #include <QObject>
 #include <QSqlDatabase>
 #include <QVariantList>
@@ -14,8 +15,14 @@ public:
     ~Catalog() override;
     QVariantList games() const { return results; }
     QString status() const { return message; }
-    Q_INVOKABLE void filter(QString text, QString platform, int section);
+    Q_INVOKABLE int sortOrder() const { return order; }
+    Q_INVOKABLE void setSortOrder(int value);
+    Q_INVOKABLE void filter(QString text, QString platform, int section, QString collection = {});
+    Q_INVOKABLE QVariantList collections() const;
+    Q_INVOKABLE QVariantList collectionGames(const QString& name) const;
+    Q_INVOKABLE QString editCollection(QString action, QString name, QString value);
     Q_INVOKABLE bool rebuild();
+    Q_INVOKABLE QVariantMap history(const QString& id) const;
     bool addImported(const library::Entry& entry);
     void removeGame(const QString& id);
     Q_INVOKABLE void favourite(const QString& id);
@@ -26,10 +33,13 @@ signals:
     void changed();
 private:
     QDir root;
-    QHash<QString,QString> paths, hashes, icons;
+    QHash<QString,QString> paths, hashes, icons, dataPaths;
     QSqlDatabase db;
     QString queryText, system, message;
+    QJsonObject groups;
+    QString selectedGroup;
     int section = 0;
+    int order = 0;
     QVariantList results;
     void refresh();
     bool scan();

@@ -27,7 +27,7 @@ foreach ($file in 'LICENSE.txt','QUICKSTART.txt','Cores/mgba_libretro.dll','SDL3
     'Licenses/PLAYER-LICENSE.txt','PlayerSource/PLAYER-LICENSE.txt','PlayerSource/CMakeLists.txt',
     'PlayerSource/licenses/GPL-3.0-only.txt','PlayerSource/src/player/main.cpp',
     'PlayerSource/assets/player.ico','PlayerSource/assets/player_icon.py',
-    'PlayerSource/src/shared/game_lock.hpp','PlayerSource/src/shared/save_size.hpp',
+    'PlayerSource/src/shared/controller.hpp','PlayerSource/src/shared/game_lock.hpp','PlayerSource/src/shared/save_size.hpp',
     'Licenses/mGBA.txt','Licenses/json.txt','Licenses/SDL3.txt','Licenses/libretro.h',
     'Licenses/qtbase-6.8.3.spdx','Licenses/qtdeclarative-6.8.3.spdx','Licenses/qtsvg-6.8.3.spdx') {
     if (!(Get-Item -LiteralPath (Join-Path $Destination $file)).Length) { throw "Empty file $file" }

@@ -24,7 +24,7 @@ In v0.3.0 settings opens on the leftmost Saves tab. A profile switch requires a 
 
 - Start with GB, GBC and GBA through mGBA. Accept compatible homebrew, translations, randomized games and other supported ROMs without special categories. Evaluate NDS and 3DS after 1.0.
 - No network access at runtime, accounts, telemetry, downloads, cloud sync, trading or multiplayer. Disable networking in supported cores. Applications, cores, artwork and game updates come from local files. GitHub handles development and distribution outside the app.
-- Keep the library simple. Offer All Games, Favourites, Recently Played, search, platform filters, grid/list views and local artwork. Leave out completion tracking. Defer tags and custom groups.
+- Keep the library simple. Offer All games and Favourites tabs, sorting by recent activity or title, search, platform filters, grid/list views and local artwork. Leave out completion tracking. Defer tags and custom groups.
 - Dark Rising Combined is an independent project. Keep its chapter menus, branding and game logic out of ROMGarden. No standalone packaging tool, executable conversion, creator studio or arbitrary EXE launcher in scope.
 - Distribute only authorized code and assets. Keep ROMs, proprietary firmware, saves and user files out of Git, issues and builds. Verify dependency and core licenses before redistribution. Project license remains open.
 
@@ -86,15 +86,15 @@ Use SDL3 gamepad mapping and separate gameplay inputs from player hotkeys. Allow
 
 | DualSense action | Preferred binding |
 | --- | --- |
-| A / B / X / Y | Cross / Circle / Square / Triangle |
+| A / B / X / Y | Cross / Circle / Triangle / Square |
 | Movement | D-pad or left stick |
 | L / R | L1 / R1 |
 | Start / Select | Options / Create |
-| Speedup / Overlay | L3 / Touchpad tap (free RT on controllers without a touchpad) |
+| Speedup / Overlay | L3 / Touchpad tap |
 | Exit Player | Hold touchpad for one second and confirm. L2 is free during gameplay. |
 | Library | L2 imports, R3 opens screenshots for the selected game, and holding the touchpad for two seconds exits. |
 
-Offer label and position presets. Verify touchpad availability and provide a fallback. On focus loss ignore keyboard and controller input and clear held actions. Proposed defaults keep gameplay and audio running when unfocused and pause/mute when minimized. Make these configurable. On active controller disconnect pause by default, notify, recognize reconnection and wait for manual resume. Allow keyboard takeover.
+In v1.2.2, select prompts and bindings by SDL controller family. Use the tray layout override when detection is inaccurate. Without a touchpad, combine Back and Start for settings and exit. Leave the right trigger available for sorting. On focus loss ignore keyboard and controller input and clear held actions. Proposed defaults keep gameplay and audio running when unfocused and pause/mute when minimized. Make these configurable. On active controller disconnect pause by default, notify, recognize reconnection and wait for manual resume. Allow keyboard takeover.
 
 ## Portable storage
 
@@ -111,19 +111,24 @@ Start with a ZIP. Keep Config, Library, Data, Cores, Assets, Logs and Licenses b
 
 For v0.6.0, game.json is the atomic commit point. Each managed Library folder owns a UUID, the active revision UUID, ROM filename, SHA-256, optional cover and backup history. Game/<revision>/ contains the ROM and a private Data/<hash>/ tree using the Player profile layout. Shared Windows handles allow separate profiles and exclude updates during play. The Player verifies the active manifest and rejects inactive versions. Loose files retain their existing content-based storage.
 
-The launcher probes a staged copy using the installed Player and mGBA without gameplay or save writes. IPS, BPS and UPS run locally. Replacements stage a new revision with size-compatible native saves. Backups/<id>/ holds a verified copy of the previous revision, game.json and a checksum inventory. The manifest records the inventory hash. Rollback verifies that snapshot, stages a fresh revision and backs up current progress before publishing. Previous revision folders remain intact. Automatic pruning, backup removal UI, and redirecting old shortcuts are deferred.
+The launcher probes a staged copy using the installed Player and mGBA without gameplay or save writes. IPS, BPS, UPS and xDelta run locally. The v1.2.5 launcher reads default-table VCDIFF with optional LZMA compression and verifies window checksums when supplied. Replacements stage a new revision with size-compatible native saves. Backups/<id>/ holds a verified copy of the previous revision, game.json and a checksum inventory. The manifest records the inventory hash. Rollback verifies that snapshot, stages a fresh revision and backs up current progress before publishing. Previous revision folders remain intact. Automatic pruning, backup removal UI, and redirecting old shortcuts are deferred.
 
 - Support file picker, folder scan and drag-and-drop. Detect platform, hash contents, suggest a filename-derived title and allow local artwork and edits. Warn on matching titles or identical content, including renamed files. Always allow an intentional duplicate without overwriting another entry.
-- Accept ready-to-play ROMs. Plan local IPS, BPS and UPS patching if practical. Apply to a copy of a user-selected base, verify available checksums and install the result. Preserve the source. Consider xdelta later.
+- Accept ready-to-play ROMs. Support local IPS, BPS, UPS and xDelta patches. Apply to a copy of a user-selected base, verify available checksums and install the result. Preserve the source.
 - Update ROM accepts a local replacement. Validate format and platform, show differences and let the player confirm identity. A hash can identify identical files but cannot establish lineage. No online catalogue or similarity engine.
 - Before replacement, back up and verify the previous ROM, profile saves, states and associated version metadata. Abort on failure. Stage the new version before switching. Keep IDs, settings, artwork and playtime. Reuse copies of compatible saves. Keep old states tied to their original ROM and core. Offer rollback and manual backup removal. Protect newer progress before restoring.
 
 ### Profiles and saves
 
-- Support multiple independent playthroughs per game without duplicating the ROM. Plan create, rename, duplicate, import/export and recoverable deletion. Each profile may store one local group in cheats.json, tied to the ROM hash and profile ID. Only explicit activation applies the group through the core adapter. Never automatically enable codes on startup, restart, profile switch or a ROM change.
+- Support multiple independent playthroughs per game without duplicating the ROM. Support creation, renaming, duplication, save transfer and recoverable deletion. Each profile can store ten local groups in cheats.json, tied to the ROM hash and profile ID. Only explicit activation applies the group through the core adapter. Never automatically enable codes on startup, restart, profile switch or a ROM change.
 - Native in-game saves are primary. Distinguish quick save, named manual states with timestamps and thumbnails, and an optional exit state for Resume. Record ROM hash and core ID/version. Do not silently load incompatible states. Preserve normal saves independently.
 - Mandatory backup before ROM updates. Proposed safeguards include backups before core changes or save imports, optional periodic and exit backups and protection before loading older states.
-- Track real elapsed playtime, excluding emulator pauses. Fast-forward has no multiplier. Keep session, profile and lifetime game totals without double-counting cloned profiles.
+- From v1.2.8, the launcher stores custom collections in Config/collections.json as names mapped to game IDs. Membership uses the same IDs as favourites. A locked atomic write changes only that file. The collection filter combines with search, sorting and platform selection. Missing games stay associated so restored entries can return.
+- From v1.2.7, each active profile stores its lifetime playtime, recorded session count, longest session and last ten sessions in profile.json. Update the current entry atomically at playtime checkpoints. Use monotonic time for durations and UTC epoch milliseconds for last activity. Switching profiles starts a new session. Aggregate the ten most recent entries across active profiles on request. Older totals remain intact without inventing history.
+- From v1.2.6, a duplicate starts from the active native save in an unused slot with a new profile ID. Stage and verify before publishing. A per-slot lock serializes opens and directory moves. DeletedProfiles keeps complete inactive profiles in the same ROM revision and reserves their IDs until restored or permanently erased. Erasure requires a second confirmation, checks the deleted directory identity under lock and rejects active slots and linked files. Direct launches cannot silently recreate a deleted slot.
+- From v1.2.5, store ten named cheat groups per profile. Read older codes as group 1. Enable groups only in memory and keep each DS Action Replay program together.
+- From v1.2.4, transfer raw in-game saves in the paused Player under the active profile lock. Verify an existing save backup before importing, never overwrite export destinations, and require confirmation to delete an individual backup. File size cannot establish game identity.
+- From v1.2.3, track real elapsed playtime as playedMs in each profile.json, excluding emulator pauses. Keep native RGB565 frames in checksum-linked .preview files beside states. Scale only when drawing the menu and support older reduced previews. Missing previews never block state loading. Fast-forward has no multiplier. Keep session, profile and lifetime game totals without double-counting cloned profiles.
 
 ## Version workflow
 
@@ -135,7 +140,7 @@ For v1.0.0 the CMake project version supplies both executable version resources 
 
 ## Licensing
 
-From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Player](PLAYER-LICENSE.txt) uses GPL-3.0-only and builds independently of Qt. The two shared headers carry alternative grants for each executable. The launcher starts a separate process with command-line arguments. Keep emulator calls in the Player. Include the matching Player source and build instructions in portable packages. Third-party source and notice obligations are separate.
+From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Player](PLAYER-LICENSE.txt) uses GPL-3.0-only and builds independently of Qt. The shared headers carry alternative grants for each executable. The launcher starts a separate process with command-line arguments. Keep emulator calls in the Player. Include the matching Player source and build instructions in portable packages. Third-party source and notice obligations are separate.
 
 ## Proposed milestones
 

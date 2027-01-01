@@ -1,11 +1,31 @@
 # Qt stays entirely on the launcher side of the process boundary.
 list(PREPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/build-qt/qt")
 find_package(Qt6 6.8.3 EXACT REQUIRED COMPONENTS Quick Sql Widgets)
+# Only the launcher decodes xdelta3 LZMA sections. Keep liblzma static and
+# exclude the upstream tools and installation rules from portable packages.
+FetchContent_Declare(xz
+  URL https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz
+  URL_HASH SHA256=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2
+  SOURCE_SUBDIR unused)
+FetchContent_MakeAvailable(xz)
+function(add_patch_decoder)
+  set(BUILD_SHARED_LIBS OFF)
+  set(BUILD_TESTING OFF)
+  set(XZ_TOOL_XZ OFF)
+  set(XZ_TOOL_XZDEC OFF)
+  set(XZ_TOOL_LZMADEC OFF)
+  set(XZ_TOOL_LZMAINFO OFF)
+  set(XZ_DOC OFF)
+  add_subdirectory("${xz_SOURCE_DIR}" "${xz_BINARY_DIR}" EXCLUDE_FROM_ALL)
+endfunction()
+add_patch_decoder()
+target_include_directories(liblzma INTERFACE "$<BUILD_INTERFACE:${xz_SOURCE_DIR}/src/liblzma/api>")
+install(FILES "${xz_SOURCE_DIR}/COPYING.0BSD" DESTINATION Licenses RENAME liblzma.txt)
 add_library(catalog STATIC src/launcher/library.cpp src/launcher/patch.cpp src/launcher/catalog.cpp src/launcher/catalog.hpp)
 set_target_properties(catalog PROPERTIES AUTOMOC ON)
 target_compile_features(catalog PUBLIC cxx_std_20)
 target_include_directories(catalog PUBLIC src/launcher)
-target_link_libraries(catalog PUBLIC Qt6::Sql Qt6::Gui)
+target_link_libraries(catalog PUBLIC Qt6::Sql Qt6::Gui PRIVATE liblzma)
 add_executable(ROMGarden WIN32 src/launcher/main.cpp src/launcher/actions.cpp src/launcher/actions.hpp src/launcher/sessions.hpp)
 target_sources(ROMGarden PRIVATE assets/library.rc)
 target_include_directories(ROMGarden PRIVATE assets "${CMAKE_CURRENT_BINARY_DIR}")
@@ -26,16 +46,17 @@ add_executable(catalog_tests tests/catalog.cpp)
 target_link_libraries(catalog_tests PRIVATE catalog)
 add_test(NAME catalog COMMAND catalog_tests)
 add_executable(version_tests tests/versions.cpp)
-target_link_libraries(version_tests PRIVATE catalog)
+target_link_libraries(version_tests PRIVATE catalog liblzma)
 add_dependencies(version_tests ROMGarden.Player)
 add_test(NAME versions COMMAND version_tests)
 add_test(NAME launcher COMMAND ROMGarden --smoke)
+add_test(NAME launcher_touchpad COMMAND ROMGarden --smoke --touchpad)
 add_executable(import_tests tests/import.cpp src/launcher/actions.cpp src/launcher/actions.hpp)
 set_target_properties(import_tests PROPERTIES AUTOMOC ON)
 target_link_libraries(import_tests PRIVATE catalog Qt6::Widgets)
 add_dependencies(import_tests ROMGarden.Player)
 add_test(NAME import_game COMMAND import_tests)
-set_tests_properties(catalog versions launcher import_game PROPERTIES TIMEOUT 45
+set_tests_properties(catalog versions launcher launcher_touchpad import_game PROPERTIES TIMEOUT 45
   ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${qt_bin}"
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
 install(FILES licenses/LGPL-3.0-only.txt DESTINATION Licenses)

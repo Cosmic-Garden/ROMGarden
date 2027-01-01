@@ -109,11 +109,12 @@ void play(const fs::path& inputPath, bool test, int profile, bool inspect) {
     bool pending = readyName && std::wstring_view(readyName).starts_with(L"Local\\ROMGarden.Ready.");
     const std::wstring readyEvent = pending ? readyName : L"";
     while (player.poll()) {
+        if (!test) session.clock.update(SDL_GetTicksNS(), !player.paused);
         if (!player.menu.active && player.menu.action == SaveAction::Screenshot)
             session.processMenu();
         if (player.paused) {
             if (checkpoint != 0) {
-                session.save->flush(session.core->saveRam());
+                session.checkpoint();
                 checkpoint = 0;
                 session.refresh = true;
             }
@@ -126,7 +127,7 @@ void play(const fs::path& inputPath, bool test, int profile, bool inspect) {
         if (!checkpoint) checkpoint = SDL_GetTicksNS();
         session.core->run();
         if (SDL_GetTicksNS() - checkpoint >= 5000000000ULL) {
-            session.save->flush(session.core->saveRam());
+            session.checkpoint();
             checkpoint = SDL_GetTicksNS();
         }
         check(!player.failed);
@@ -140,7 +141,8 @@ void play(const fs::path& inputPath, bool test, int profile, bool inspect) {
         if (test && ++frames == 30) break;
         player.pace(next, interval);
     }
-    session.save->flush(session.core->saveRam());
+    if (!test) session.clock.update(SDL_GetTicksNS(), false);
+    session.checkpoint();
     // Grant activation while the game still owns the foreground. Once its
     // window is destroyed Windows can give focus to an unrelated application.
     if (!test && !readyEvent.empty() && SDL_GetKeyboardFocus() == player.window) {

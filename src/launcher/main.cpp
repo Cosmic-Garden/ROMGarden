@@ -3,6 +3,9 @@
 #include "sessions.hpp"
 #include "actions.hpp"
 #include "library.hpp"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QApplication>
 #include <QPainter>
 #include <QQmlContext>
@@ -13,9 +16,11 @@
 #include <QKeyEvent>
 #include <SDL3/SDL.h>
 #include <memory>
+#include "../shared/controller.hpp"
 
 class Controller {
     SDL_Gamepad* pad = nullptr;
+    controls::CentreButtons centre;
     bool held = true;
     int direction = 0;
     Uint64 repeatAt = 0;
@@ -23,11 +28,13 @@ class Controller {
     Uint64 exitStart = 0;
 public:
     void reset(QQuickView& view) {
+        centre = {};
         held = exitBlocked = true;
         direction = 0;
         if (exitStart) view.rootObject()->setProperty("exitProgress",0.0);
         exitStart = 0;
     }
+    controls::Layout layout = controls::Layout::Auto;
     Controller() {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
         SDL_Init(SDL_INIT_GAMEPAD);
@@ -49,15 +56,18 @@ public:
             SDL_free(ids);
         }
         if (!pad || !view.isActive()) { reset(view); return; }
-        dispatch(view, pad);
+        dispatch(view, pad, SDL_GetTicks(), layout);
     }
-    void dispatch(QQuickView& view, SDL_Gamepad* device, Uint64 now = SDL_GetTicks()) {
+    void dispatch(QQuickView& view, SDL_Gamepad* device, Uint64 now = SDL_GetTicks(),
+                  controls::Layout preference = controls::Layout::Auto) {
         auto down = [&](SDL_GamepadButton b) { return SDL_GetGamepadButton(device,b); };
         constexpr Uint64 duration = 2000;
+        const auto family = controls::detect(SDL_GetGamepadType(device), preference);
         const bool touch = SDL_GamepadHasButton(device, SDL_GAMEPAD_BUTTON_TOUCHPAD);
         view.rootObject()->setProperty("hasTouchpad",touch);
-        if (touch ? down(SDL_GAMEPAD_BUTTON_TOUCHPAD) :
-            SDL_GetGamepadAxis(device,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > (exitStart || exitBlocked ? 8000 : 16000)) {
+        view.rootObject()->setProperty("padLayout",QString::fromLatin1(controls::names[int(family)]));
+        if (!touch) centre.update(down(SDL_GAMEPAD_BUTTON_BACK), down(SDL_GAMEPAD_BUTTON_START), now);
+        if (touch ? down(SDL_GAMEPAD_BUTTON_TOUCHPAD) : centre.paired) {
             held = true;
             direction = 0;
             if (exitBlocked) return;
@@ -81,20 +91,21 @@ public:
         int y = SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFTY);
         int key = 0;
         if (SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > (held ? 8000 : 16000)) key = Qt::Key_I;
+        else if (SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > (held ? 8000 : 16000)) key = Qt::Key_T;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -20000) key = Qt::Key_Left;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > 20000) key = Qt::Key_Right;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_UP) || y < -20000) key = Qt::Key_Up;
         else if (down(SDL_GAMEPAD_BUTTON_DPAD_DOWN) || y > 20000) key = Qt::Key_Down;
-        else if (down(SDL_GAMEPAD_BUTTON_SOUTH)) key = Qt::Key_Return;
-        else if (down(SDL_GAMEPAD_BUTTON_EAST)) key = Qt::Key_Escape;
+        else if (down(controls::confirm(family))) key = Qt::Key_Return;
+        else if (down(controls::cancel(family))) key = Qt::Key_Escape;
         else if (down(SDL_GAMEPAD_BUTTON_WEST)) key = Qt::Key_P;
         else if (down(SDL_GAMEPAD_BUTTON_NORTH)) key = Qt::Key_V;
         else if (down(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) key = Qt::Key_Q;
         else if (down(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) key = Qt::Key_E;
-        else if (down(SDL_GAMEPAD_BUTTON_BACK)) key = Qt::Key_F;
+        else if (touch ? down(SDL_GAMEPAD_BUTTON_BACK) : (centre.single & centre.Back)) key = Qt::Key_F;
         else if (down(SDL_GAMEPAD_BUTTON_LEFT_STICK)) key = Qt::Key_B;
         else if (down(SDL_GAMEPAD_BUTTON_RIGHT_STICK)) key = Qt::Key_S;
-        else if (down(SDL_GAMEPAD_BUTTON_START)) key = Qt::Key_F5;
+        else if (touch ? down(SDL_GAMEPAD_BUTTON_START) : (centre.single & centre.Start)) key = Qt::Key_F5;
         const bool arrow = key == Qt::Key_Left || key == Qt::Key_Right ||
                            key == Qt::Key_Up || key == Qt::Key_Down;
         // Allow a stick to change direction without crossing its dead zone.
@@ -109,7 +120,7 @@ public:
             QCoreApplication::sendEvent(&view, &press);
         }
         if (!arrow) direction = 0;
-        held = key != 0;
+        held = key != 0 && (touch || !centre.single || down(SDL_GAMEPAD_BUTTON_START) || down(SDL_GAMEPAD_BUTTON_BACK));
     }
 };
 
@@ -149,6 +160,15 @@ int main(int argc, char** argv) {
             if (!image.save(cover) || !app.windowIcon().pixmap(64).save(icon)) return 3;
             auto entry = library::importRom(QDir(temp->path()),rom,"Cloud Orchard",cover,false);
             library::changeArt(entry,"icon",icon);
+            QDir profile(entry.dataPath()+"/Profiles/2");
+            QFile metadata(profile.filePath("profile.json"));
+            if (!profile.mkpath(".") || !metadata.open(QIODevice::WriteOnly)) return 3;
+            QJsonArray rows;
+            for (int i = 1; i <= 10; ++i)
+                rows.append(QJsonObject{{"at",1767200000000LL + 86400000LL*i},{"ms",180000*i}});
+            QJsonObject stats{{"id",2},{"name","Challenge run"},{"rom",QDir(entry.dataPath()).dirName()},
+                              {"sessions",rows},{"sessionCount",10},{"playedMs",9900000},{"longestMs",1800000}};
+            if (metadata.write(QJsonDocument(stats).toJson()) < 0) return 3;
         } catch (const std::exception& error) {
             qWarning("%s",error.what());
             return 8;
@@ -165,6 +185,7 @@ int main(int argc, char** argv) {
     view.rootContext()->setContextProperty("sessions", &sessions);
     view.rootContext()->setContextProperty("actions", &actions);
     view.rootContext()->setContextProperty("catalog", &catalog);
+    view.setIcon(app.windowIcon());
     view.setTitle("ROMGarden");
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setMinimumSize({860,540});
@@ -174,6 +195,11 @@ int main(int argc, char** argv) {
     view.show();
     if (!smoke && !instance.publish(reinterpret_cast<HWND>(view.winId()))) return 7;
     Controller controller;
+    controller.layout = sessions.layout;
+    QObject::connect(&sessions, &Sessions::layoutChanged, [&] {
+        controller.layout = sessions.layout;
+        controller.reset(view);
+    });
     QTimer poll;
     QObject::connect(&poll, &QTimer::timeout, [&] { controller.poll(view); });
     if (!smoke) {
@@ -211,6 +237,53 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        auto formattedTime = [&](int minutes) {
+            QVariant result;
+            QMetaObject::invokeMethod(view.rootObject(),"playTime",Q_RETURN_ARG(QVariant,result),
+                                      Q_ARG(QVariant,QVariant(minutes)));
+            return result.toString();
+        };
+        ok &= formattedTime(0) == "0m" && formattedTime(59) == "59m"
+            && formattedTime(60) == "1h 0m" && formattedTime(62) == "1h 2m";
+        auto libraryGrid = view.rootObject()->findChild<QQuickItem*>("libraryGrid");
+        if (!libraryGrid) { app.exit(15); return; }
+        auto movePointer = [&](QPointF pos) {
+            QMouseEvent motion(QEvent::MouseMove,pos,view.mapToGlobal(pos.toPoint()),
+                               Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+            QCoreApplication::sendEvent(&view,&motion);
+        };
+        auto expectSelection = [&](int expected, const char* step) {
+            const int actual = libraryGrid->property("currentIndex").toInt();
+            if (actual != expected) {
+                qWarning("%s: expected card %d, got %d",step,expected,actual);
+                ok = false;
+            }
+        };
+        const auto second = libraryGrid->mapToScene(QPointF(
+            libraryGrid->property("cellWidth").toReal()+40,40));
+        movePointer(second);
+        expectSelection(1,"grid hover");
+        view.rootObject()->setProperty("controller",true);
+        key(Qt::Key_Left);
+        movePointer(second);
+        expectSelection(0,"stationary mouse");
+        key(Qt::Key_V);
+        QMetaObject::invokeMethod(libraryGrid,"forceLayout");
+        movePointer(libraryGrid->mapToScene(QPointF(40,libraryGrid->property("cellHeight").toReal()+30)));
+        expectSelection(1,"list hover");
+        key(Qt::Key_Up);
+        key(Qt::Key_V);
+        QMetaObject::invokeMethod(libraryGrid,"forceLayout");
+        // The artwork checks below target the alphabetically first fixture.
+        key(Qt::Key_P);
+        key(Qt::Key_Left);
+        ok &= view.rootObject()->property("sorting").toBool();
+        key(Qt::Key_Down);
+        key(Qt::Key_Return);
+        ok &= catalog.sortOrder() == 1;
+        key(Qt::Key_T);
+        ok &= view.rootObject()->property("platformOpen").toBool();
+        key(Qt::Key_Escape);
         for (int size : {16, 32, 256})
             ok &= app.windowIcon().availableSizes().contains(QSize(size, size));
         key(Qt::Key_I);
@@ -251,6 +324,75 @@ int main(int argc, char** argv) {
         ok &= view.rootObject()->property("details").toBool();
         ok &= view.rootObject()->property("managed").toBool();
         if (preview) view.grabWindow().save("managed.png");
+        key(Qt::Key_Escape);
+        key(Qt::Key_C);
+        key(Qt::Key_Return); // New collection
+        QKeyEvent typeName(QEvent::KeyPress,Qt::Key_R,Qt::NoModifier,"RPG");
+        QCoreApplication::sendEvent(&view,&typeName);
+        key(Qt::Key_Return);
+        ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().isEmpty();
+        key(Qt::Key_Up);
+        auto searchFor = [&](const QString& text) {
+            key(Qt::Key_Slash);
+            QKeyEvent input(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier,text);
+            QCoreApplication::sendEvent(&view,&input);
+            key(Qt::Key_Return);
+        };
+        key(Qt::Key_Return); // Add or remove games
+        searchFor("lUnAr");
+        key(Qt::Key_Return);
+        ok &= catalog.games().size() == 1 && catalog.games().first().toMap()["title"] == "Lunar Post";
+        if (preview) view.grabWindow().save("picker-search.png");
+        key(Qt::Key_Return);
+        ok &= catalog.games().isEmpty();
+        searchFor("Cloud");
+        key(Qt::Key_Return);
+        ok &= catalog.games().size() == 1;
+        if (preview) view.grabWindow().save("membership.png");
+        key(Qt::Key_Return);
+        ok &= catalog.games().isEmpty();
+        key(Qt::Key_Return);
+        key(Qt::Key_Escape);
+        if (preview) {
+            view.grabWindow().save("folder.png");
+            view.resize(view.minimumSize());
+            QCoreApplication::processEvents();
+            view.grabWindow().save("folder-small.png");
+            view.resize(1100,710);
+            QCoreApplication::processEvents();
+        }
+        key(Qt::Key_Escape);
+        if (preview) view.grabWindow().save("collections.png");
+        key(Qt::Key_Return); // Open directly
+        ok &= view.rootObject()->property("section").toInt() == 2 && catalog.games().size() == 1;
+        key(Qt::Key_Up);
+        key(Qt::Key_Right);
+        key(Qt::Key_Return);
+        QKeyEvent renameGroup(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier,"Adventure");
+        QCoreApplication::sendEvent(&view,&renameGroup);
+        key(Qt::Key_Return);
+        ok &= view.rootObject()->property("collection").toString() == "Adventure";
+        for (bool confirm : {false,true}) {
+            key(Qt::Key_Up);
+            key(Qt::Key_Left);
+            key(Qt::Key_Return);
+            if (confirm) key(Qt::Key_Down);
+            key(Qt::Key_Return);
+            ok &= catalog.collections().size() == (confirm ? 0 : 1);
+        }
+        ok &= catalog.games().size() == 4;
+        key(Qt::Key_Return);
+        key(Qt::Key_Down); // Play history follows Play.
+        key(Qt::Key_Return);
+        auto historyPanel = view.rootObject()->findChild<QQuickItem*>("historyPanel");
+        ok &= historyPanel && historyPanel->isVisible();
+        auto historyList = view.rootObject()->findChild<QQuickItem*>("historyList");
+        ok &= historyList && historyList->property("count").toInt() == 10;
+        if (preview) view.grabWindow().save("history.png");
+        for (int i=0; i<9; ++i) key(Qt::Key_Down);
+        ok &= historyList && historyList->property("currentIndex").toInt() == 9;
+        key(Qt::Key_Escape);
+        ok &= historyPanel && !historyPanel->isVisible() && view.rootObject()->property("details").toBool();
         for (int i=0; i<6; ++i) key(Qt::Key_Down);
         key(Qt::Key_Return);
         ok &= view.rootObject()->property("artwork").toBool();
@@ -322,11 +464,26 @@ int main(int argc, char** argv) {
         session.exec();
         QObject::disconnect(visibility);
         if (!hidden || !view.isVisible()) { app.exit(9); return; }
+        if (app.platformName() == "windows") {
+            const HWND window = reinterpret_cast<HWND>(view.winId());
+            if (!SendMessageW(window,WM_GETICON,ICON_BIG,0) ||
+                !SendMessageW(window,WM_GETICON,ICON_SMALL,0)) {
+                qWarning("Missing native library icon after restore");
+                ok = false;
+            }
+        }
         key(Qt::Key_F);
         key(Qt::Key_E);
         ok &= catalog.games().size() == 1;
+        searchFor("zzz");
+        ok &= catalog.games().isEmpty();
+        searchFor("orchard");
+        ok &= catalog.games().size() == 1;
         key(Qt::Key_V);
         ok &= view.rootObject()->property("list").toBool();
+        key(Qt::Key_Escape);
+        searchFor("trail");
+        ok &= catalog.games().size() == 1;
         key(Qt::Key_Escape);
         previewHover("list-hover.png");
         key(Qt::Key_P);
@@ -343,14 +500,45 @@ int main(int argc, char** argv) {
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
         desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        const bool touchFixture = preview || app.arguments().contains("--touchpad");
+        desc.nbuttons = touchFixture ? SDL_GAMEPAD_BUTTON_COUNT : SDL_GAMEPAD_BUTTON_TOUCHPAD;
         desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
         auto id = SDL_AttachVirtualJoystick(&desc);
         auto pad = SDL_OpenGamepad(id);
         if (!pad) { app.exit(6); return; }
         auto joystick = SDL_GetGamepadJoystick(pad);
         auto sample = [&] { SDL_UpdateGamepads(); controller.dispatch(view, pad); };
+        ok &= SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD) == touchFixture;
+        if (!touchFixture) {
+            const auto now = SDL_GetTicks();
+            controller.dispatch(view,pad,now,controls::Layout::Nintendo);
+            ok &= view.rootObject()->property("nintendo").toBool();
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_EAST,true);
+            SDL_UpdateGamepads();
+            controller.dispatch(view,pad,now+1,controls::Layout::Nintendo);
+            ok &= view.rootObject()->property("details").toBool();
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_EAST,false);
+            SDL_UpdateGamepads();
+            controller.dispatch(view,pad,now+2,controls::Layout::Xbox);
+            ok &= view.rootObject()->property("padLayout").toString() == "Xbox";
+            key(Qt::Key_Escape);
+        }
         sample();
+        auto groupsPanel = view.rootObject()->findChild<QQuickItem*>("collectionsPanel");
+        if (!groupsPanel) { app.exit(17); return; }
+        auto shoulderTap = [&](SDL_GamepadButton button) {
+            SDL_SetJoystickVirtualButton(joystick, button, true);
+            sample();
+            SDL_SetJoystickVirtualButton(joystick, button, false);
+            sample();
+        };
+        for (int section : {0,1}) {
+            shoulderTap(section ? SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER : SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+            ok &= groupsPanel->isVisible();
+            key(Qt::Key_Escape);
+            shoulderTap(section ? SDL_GAMEPAD_BUTTON_LEFT_SHOULDER : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+            ok &= view.rootObject()->property("section").toInt() == 1-section;
+        }
         for (auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) {
             SDL_SetJoystickVirtualAxis(joystick,axis,32767);
             sample();
@@ -359,6 +547,12 @@ int main(int argc, char** argv) {
                 key(Qt::Key_Escape);
                 sample();
                 ok &= !view.rootObject()->property("importing").toBool();
+            } else {
+                ok &= view.rootObject()->property("platformOpen").toBool();
+                ok &= view.rootObject()->property("sorting").toBool();
+                sample();
+                ok &= view.rootObject()->property("platformOpen").toBool();
+                key(Qt::Key_Escape);
             }
             SDL_SetJoystickVirtualAxis(joystick,axis,-32768);
             sample();
@@ -368,8 +562,10 @@ int main(int argc, char** argv) {
         const bool before = favourite();
         SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_BACK, true);
         sample();
-        ok &= favourite() != before;
+        ok &= (favourite() != before) == touchFixture;
         SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_BACK, false);
+        sample();
+        ok &= favourite() != before;
         sample();
         SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, true);
         sample();
@@ -394,7 +590,10 @@ int main(int argc, char** argv) {
         auto holdExit = [&](bool pressed, Uint64 time) {
             if (SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_TOUCHPAD))
                 SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_TOUCHPAD,pressed);
-            else SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, pressed ? 32767 : -32768);
+            else {
+                SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,pressed);
+                SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_START,pressed);
+            }
             SDL_UpdateGamepads();
             controller.dispatch(view,pad,time);
         };

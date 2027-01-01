@@ -1,10 +1,11 @@
 #pragma once
 #include "settings.hpp"
+#include "save.hpp"
 #include <string>
 #include <vector>
 
-enum class SaveAction { None, Switch, Store, Load, Backup, Recover, Rename, Screenshot, OpenScreenshots, Restart, Shortcut,
-                        ReadCodes, WriteCodes, ToggleCodes };
+enum class SaveAction { None, Switch, DuplicateProfile, DeleteProfile, PurgeProfile, RestoreProfile, Store, Load, Backup, Recover, ImportSave, ApplyImport, ExportSave, DeleteBackup, Rename, Screenshot, OpenScreenshots, Restart, Shortcut,
+                        ReadCodes, WriteCodes, ToggleCodes, RenameGroup };
 
 struct StartupHint {
     bool dismissed{}, gamepad{};
@@ -23,14 +24,18 @@ struct StartupHint {
 namespace ui { class Canvas; }
 
 struct Menu {
-    bool cheats{}, editingCodes{}, codesEnabled{};
-    int cheatRow{};
-    std::string codes, codeDraft;
+    bool cheats{}, editingCodes{}, groupsLoaded{};
+    int cheatRow{}, groupIndex{};
+    CheatGroups groups{};
+    const CheatGroup& group() const { return groups[groupIndex]; }
+    std::string codeDraft;
     void typeCode(std::string_view input);
     int profile = 1, target = 1, slot = 0, backupIndex = 0;
     std::vector<std::string> backups;
-    std::array<std::string, 10> stateTimes{}, names{};
-    bool renaming{}, lowercase{}, confirmSwitch{}, confirmState{};
+    std::array<std::string, 10> stateTimes{}, names{}, times{};
+    std::array<StatePreview,10> previews;
+    std::string sessionTime;
+    bool renaming{}, lowercase{}, confirmSwitch{}, confirmState{}, confirmDelete{};
     bool speedMenu{};
     int speedRow{};
     void handleSpeed(SDL_Scancode key, SDL_GamepadButton pad, bool select, bool back);
@@ -38,7 +43,13 @@ struct Menu {
     std::string editName;
     void typeName(std::string_view input);
     void handlePicker(const SDL_Event& e, bool select, bool cancel);
-    SaveAction pending{}, action{};
+    std::filesystem::path importPath;
+    std::array<bool, SDL_GAMEPAD_AXIS_COUNT> importAxes{};
+    mutable SDL_FRect panelBounds{};
+    void clickImport(float x, float y);
+    std::array<bool,10> deletedProfiles{};
+    std::array<uint64_t,10> deletedIds{};
+    SaveAction pending{}, action{}, profilePrompt{};
     bool handleSaves(bool select, bool up, bool down);
     bool active{}, disconnected{}, capturing{}, gamepad{};
     int page{}, row{};
@@ -54,7 +65,7 @@ struct Menu {
 
     void open(const Settings& settings, bool lostPad = false);
     // Returns true when the user chooses Save and resume.
-    bool handle(const SDL_Event& event);
+    bool handle(SDL_Event event);
     void paint(ui::Canvas& canvas, SDL_Gamepad* pad) const;
     bool draw(SDL_Renderer* renderer, SDL_Gamepad* pad, SDL_Texture** cache = nullptr) const;
 };

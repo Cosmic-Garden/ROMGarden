@@ -42,7 +42,7 @@ target_include_directories(ROMGarden.Player PRIVATE "${sdl_SOURCE_DIR}/include"
   "${json_SOURCE_DIR}/single_include"
   "${mgba_SOURCE_DIR}/src/platform/libretro")
 set(sdl_bin "${sdl_SOURCE_DIR}/lib/x64")
-target_link_libraries(ROMGarden.Player PRIVATE "${sdl_bin}/SDL3.lib" bcrypt ole32 shell32 uuid gdiplus)
+target_link_libraries(ROMGarden.Player PRIVATE "${sdl_bin}/SDL3.lib" bcrypt ole32 shell32 uuid gdiplus comdlg32)
 set(core_file "${CMAKE_BINARY_DIR}/core/$<CONFIG>/mgba_libretro.dll")
 add_dependencies(ROMGarden.Player core melonds_runtime)
 target_sources(ROMGarden.Player PRIVATE assets/player.rc)
@@ -88,7 +88,7 @@ target_compile_features(player_tests PRIVATE cxx_std_20)
 target_include_directories(player_tests PRIVATE src/player "${sdl_SOURCE_DIR}/include"
   "${mgba_SOURCE_DIR}/src/platform/libretro"
   "${json_SOURCE_DIR}/single_include")
-target_link_libraries(player_tests PRIVATE "${sdl_bin}/SDL3.lib" bcrypt ole32 shell32 uuid gdiplus)
+target_link_libraries(player_tests PRIVATE "${sdl_bin}/SDL3.lib" bcrypt ole32 shell32 uuid gdiplus comdlg32)
 add_dependencies(player_tests ROMGarden.Player)
 add_test(NAME preferences COMMAND player_tests)
 set_tests_properties(preferences PROPERTIES TIMEOUT 30
@@ -103,7 +103,7 @@ install(FILES CMakeLists.txt PLAYER-LICENSE.txt THIRD_PARTY.md DESTINATION Playe
 install(FILES licenses/GPL-3.0-only.txt DESTINATION PlayerSource/licenses)
 install(FILES assets/player.rc assets/player.ico assets/player_icon.py assets/version.rc.in
   DESTINATION PlayerSource/assets)
-install(FILES src/shared/game_lock.hpp src/shared/save_size.hpp DESTINATION PlayerSource/src/shared)
+install(FILES src/shared/controller.hpp src/shared/game_lock.hpp src/shared/save_size.hpp DESTINATION PlayerSource/src/shared)
 install(FILES tests/player.cpp tests/shortcut.cpp tests/storage.cpp tests/ds_fixture.hpp
   tests/smoke.ps1 DESTINATION PlayerSource/tests)
 install(FILES
