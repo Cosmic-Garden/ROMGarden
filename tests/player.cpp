@@ -1178,6 +1178,10 @@ int main(int argc, char** argv) {
             preview.backups = {"2026-01-01 12-02-31-031"};
             check(preview.draw(renderer, nullptr));
             check(SDL_SaveBMP(surface, "saves.bmp"));
+            preview.confirmExit = true;
+            check(preview.draw(renderer,nullptr));
+            check(SDL_SaveBMP(surface,"exit-confirm.bmp"));
+            preview.confirmExit = false;
             for (const auto& choice : themes::palettes) {
                 ui::palette = choice;
                 check(preview.draw(renderer,nullptr));
