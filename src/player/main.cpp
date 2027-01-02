@@ -108,6 +108,21 @@ void play(const fs::path& inputPath, bool test, int profile, bool inspect) {
     const auto readyName = _wgetenv(L"ROMGARDEN_READY");
     bool pending = readyName && std::wstring_view(readyName).starts_with(L"Local\\ROMGarden.Ready.");
     const std::wstring readyEvent = pending ? readyName : L"";
+    if (pending && !test) {
+        const auto hwnd=static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(player.window),
+            SDL_PROP_WINDOW_WIN32_HWND_POINTER,nullptr));
+        const auto parent=_wgetenv(L"ROMGARDEN_LIBRARY_HWND");
+        const auto library=parent ? reinterpret_cast<HWND>(wcstoull(parent,nullptr,10)) : nullptr;
+        if (!SDL_ShowWindow(player.window)) throw std::runtime_error(SDL_GetError());
+        // Windows may revoke the child's activation grant on the next input.
+        // Let the foreground launcher complete the handoff in that case.
+        if (library && GetForegroundWindow()==library)
+            PostMessageW(library,WM_APP+72,0,reinterpret_cast<LPARAM>(hwnd));
+        if (!library || GetForegroundWindow()==library || !GetForegroundWindow())
+            SetForegroundWindow(hwnd);
+        if (GetForegroundWindow()==hwnd) SetFocus(hwnd);
+        SDL_PumpEvents();
+    }
     while (player.poll()) {
         if (!test) session.clock.update(SDL_GetTicksNS(), !player.paused);
         if (!player.menu.active && player.menu.action == SaveAction::Screenshot)

@@ -114,7 +114,9 @@ Rectangle {
     property int choice: 0
     property bool managed: !!game && game.source === "Managed"
     property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
-        importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]] :
+        importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]].concat(catalog.has3dsPreview() ? [["Install 3DS mod","mod"]] : []) :
+        managed && game.platform === "3DS" ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Install 3DS mod","mod"],
+                   ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]] :
         managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
                    :
@@ -134,7 +136,11 @@ Rectangle {
         if (action === "remove" && (!removing || id !== removalId)) { dismiss(); return }
         dismiss()
         if (action === "star") { star(); return }
-        if (action === "play") { sessions.play(id); root.forceActiveFocus(); return }
+        if (action === "play") {
+            root.forceActiveFocus()
+            sessions.play(id, root.controller)
+            return
+        }
         if (actions.run(action,id,url || "")) {
             search.clear()
             platform = 0
@@ -145,7 +151,7 @@ Rectangle {
     onDetailsChanged: { choice = 0; if (!details) { history = null; removalId = ""; artwork = false } }
     onGameChanged: if (removing && (!game || game.id !== removalId)) dismiss()
     onImportingChanged: choice = 0
-    property var systems: ["All platforms", "GB", "GBC", "GBA", "NDS"]
+    readonly property var systems: catalog.has3dsPreview() ? ["All platforms", "GB", "GBC", "GBA", "NDS", "3DS"] : ["All platforms", "GB", "GBC", "GBA", "NDS"]
     property var game: grid.currentItem ? grid.currentItem.modelData : null
     function selectId(id) {
         let i = catalog.games.findIndex(row => row.id === id)
@@ -779,7 +785,7 @@ Rectangle {
             case "folder": case "show": return ["","####","#...#####","#.......#","#########","#.......#","#.......#","#########"]
             case "update": return ["....#","...###","..#.#.#",".#..#..#","....#","....#","#.......#","#.......#","#########"]
             case "import": return ["....#","....#",".#..#..#","..#.#.#","...###","....#","#.......#","#.......#","#########"]
-            case "patched": case "patch": return [".....###","....#...#","...#.#..#","..#...##",".#..#.#","#.#..#","#..##","#..#",".##"]
+            case "mod": case "patched": case "patch": return [".....###","....#...#","...#.#..#","..#...##",".#..#.#","#.#..#","#..##","#..#",".##"]
             case "rollback": return ["","...#","..#",".#######","..#.....#","...#....#","........#","...#####"]
             case "rename": return ["......##",".....#.##","....#.#.#","...#...#","..#...#",".#...#",".##.#",".###","###..####"]
             case "art": return ["#########","#.......#","#.#.....#","#.....#.#","#....#.##","#..##...#","#.#.....#","##......#","#########"]
@@ -1531,7 +1537,10 @@ Rectangle {
             pending = ""
             note = ""
             actionIndex = 0
-            dataSet = actions.recycleBin()
+            showRows(actions.recycleBin())
+        }
+        function showRows(rows) {
+            dataSet = rows
             entries.currentIndex = entries.count ? 0 : -1
             visible = true
         }
@@ -1550,7 +1559,9 @@ Rectangle {
             }
             let operation = pending || "restore"
             let result = actions.changeBin(operation,entry.slot)
-            open()
+            pending = ""
+            actionIndex = 0
+            showRows(result ? actions.recycleBin() : actions.binRows())
             note = result || (operation === "restore" ? "Game restored" :
                               operation === "empty" ? "Listed games deleted" : "Game deleted")
         }
@@ -1636,7 +1647,8 @@ Rectangle {
                         color: selected ? (removal ? warning : root.colors.selection) : root.colors.background
                         removal: modelData === "Delete permanently" || modelData === "Empty bin"
                         border.color: selected ? (removal ? root.colors.danger : root.mint) : root.colors.edge
-                        onHovered: if (!bin.pending) bin.actionIndex = index
+                        objectName: "binAction"+index
+                        onHovered: bin.actionIndex = index
                         onClicked: bin.act(index)
                     }
                 }
@@ -1657,7 +1669,7 @@ Rectangle {
             readonly property int actionWidth: width-actionX-24
             anchors.centerIn: parent
             width: split ? 720 : 526
-            height: split ? Math.max(418, 98 + step*root.commands.length) : root.removing ? 244 : 340
+            height: split ? Math.max(418, 98 + step*root.commands.length) : root.removing ? 244 : 202 + step*root.commands.length
             radius: 16; color: root.colors.panel; border.color: root.colors.edge
             MouseArea { anchors.fill: parent }
             Rectangle {

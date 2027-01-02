@@ -1,0 +1,20 @@
+ROMGarden - offline Nintendo 3DS setup
+
+Homebrew (.3dsx) works without this step. Some decrypted .3ds and .cci
+games need a replacement font, country list and word list. If you already
+have a working Local3DS folder, keep it next to ROMGarden.exe.
+
+For a fresh setup, obtain azahar-unified-source-2127.1.1.tar.xz from
+https://github.com/azahar-emu/azahar/releases/tag/2127.1.1
+
+Open PowerShell in the extracted ROMGarden folder. Run this command with
+the actual path to that downloaded source archive:
+
+& .\PlayerSource\cmake\azahar\LocalData.ps1 -Archive "C:\path\azahar-unified-source-2127.1.1.tar.xz" -Destination .
+
+The script checks the exact source archive and extracts only the three
+replacement resources into Local3DS. It does not download anything or
+change existing saves. Keep these local resources private.
+
+Use Import ROM and Play. Only use unmodified, decrypted game images.
+Keep in-game saves. Emulator snapshots depend on the core version.

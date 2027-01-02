@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QSqlDatabase>
 #include <QVariantList>
-namespace library { struct Entry; }
+namespace library { struct Entry; struct Removed; }
 
 class Catalog final : public QObject {
     Q_OBJECT
@@ -15,6 +15,7 @@ public:
     ~Catalog() override;
     QVariantList games() const { return results; }
     QString status() const { return message; }
+    Q_INVOKABLE bool has3dsPreview() const;
     Q_INVOKABLE QVariantList themesList() const;
     Q_INVOKABLE int themeIndex() const;
     Q_INVOKABLE bool saveTheme(int index);
@@ -27,7 +28,8 @@ public:
     Q_INVOKABLE bool rebuild();
     Q_INVOKABLE QVariantMap history(const QString& id) const;
     bool addImported(const library::Entry& entry);
-    void removeGame(const QString& id);
+    bool addRestored(const library::Removed& item);
+    bool forgetRemoved(const QString& id);
     Q_INVOKABLE void favourite(const QString& id);
     QString path(const QString& id) const { return paths.value(id); }
     QString contentHash(const QString& id) const { return hashes.value(id); }
@@ -45,6 +47,9 @@ private:
     int section = 0;
     int order = 0;
     QVariantList results;
+    bool indexGame(const QString& id, const QString& title, const QString& file,
+                   const QString& cover, const QString& icon, const QString& data,
+                   const QString& hash, const QFileInfo& origin);
     void refresh();
     bool scan();
 };

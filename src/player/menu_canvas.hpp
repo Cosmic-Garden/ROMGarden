@@ -1,4 +1,5 @@
 #pragma once
+#include <cctype>
 #include "menu.hpp"
 #define NOMINMAX
 #include <windows.h>
@@ -163,5 +164,85 @@ bool paint(SDL_Texture* texture, float scale, Paint draw) {
     }
     SDL_UnlockTexture(texture);
     return ok || SDL_SetError("Could not draw menu");
+}
+}
+namespace ui {
+inline void badge(ui::Canvas& r, int x, int y, std::string label) {
+    SDL_FRect box{float(x), float(y - 2), float(label.size() * 8 + 12), 12};
+    r.color(ui::palette.accent);
+    r.outline(box);
+    r.text(float(x + 6), float(y), label);
+}
+
+inline void glyph(ui::Canvas& r, SDL_GamepadType type, SDL_GamepadButton button, int x, int y) {
+    const auto family = controls::detect(type);
+    const bool nintendo = family == controls::Layout::Nintendo;
+    auto label = SDL_GetGamepadButtonLabelForType(type, button);
+    r.color(ui::palette.text);
+    auto line = [&](int a, int b, int c, int d) {
+        r.line(float(x + a), float(y + b), float(x + c), float(y + d));
+    };
+    switch (label) {
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS:
+        line(1,-2,13,10); line(13,-2,1,10); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE:
+        r.circle(float(x+1),float(y-2));
+        return;
+    case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE:
+        line(7,-2,0,9); line(0,9,14,9); line(14,9,7,-2); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_SQUARE:
+        line(2,-1,12,-1); line(2,9,12,9); line(2,-1,2,9); line(12,-1,12,9); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_A: badge(r,x,y,"A"); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_B: badge(r,x,y,"B"); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_X: badge(r,x,y,"X"); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_Y: badge(r,x,y,"Y"); return;
+    default: break;
+    }
+    if (button >= SDL_GAMEPAD_BUTTON_DPAD_UP && button <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+        auto arm = [&](SDL_GamepadButton direction, int dx, int dy) {
+            SDL_FRect rect{float(x + 5 + dx * 4), float(y + 2 + dy * 4), 5, 5};
+            if (button == direction) {
+                r.color(ui::palette.accent);
+                r.fill(rect);
+            } else {
+                r.color(ui::palette.muted);
+                r.fill(rect);
+            }
+        };
+        arm(SDL_GAMEPAD_BUTTON_DPAD_UP, 0, -1);
+        arm(SDL_GAMEPAD_BUTTON_DPAD_DOWN, 0, 1);
+        arm(SDL_GAMEPAD_BUTTON_DPAD_LEFT, -1, 0);
+        arm(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 1, 0);
+        SDL_FRect center{float(x + 5), float(y + 2), 5, 5};
+        r.color(ui::palette.edge);
+        r.fill(center);
+        return;
+    }
+    bool ps = SDL_GetGamepadButtonLabelForType(type, SDL_GAMEPAD_BUTTON_SOUTH) == SDL_GAMEPAD_BUTTON_LABEL_CROSS;
+    if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) return badge(r,x,y,ps ? "L1" : nintendo ? "L" : "LB");
+    if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) return badge(r,x,y,ps ? "R1" : nintendo ? "R" : "RB");
+    if (ps && button == SDL_GAMEPAD_BUTTON_START) {
+        for (int offset : {0,4,8}) line(0,offset,14,offset);
+        return;
+    }
+    if (ps && button == SDL_GAMEPAD_BUTTON_BACK) {
+        line(0,1,4,8); line(7,-2,7,6); line(14,1,10,8);
+        return;
+    }
+    if (ps && button == SDL_GAMEPAD_BUTTON_TOUCHPAD) {
+        line(0,-2,20,-2); line(0,-2,2,10); line(20,-2,18,10); line(2,10,18,10);
+        line(10,0,10,6); line(7,3,10,6); line(13,3,10,6);
+        return;
+    }
+    if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) return badge(r,x,y,ps ? "L3" : "LS");
+    if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) return badge(r,x,y,ps ? "R3" : "RS");
+    if (button == SDL_GAMEPAD_BUTTON_START)
+        return badge(r,x,y,nintendo ? "+" : family == controls::Layout::Xbox ? "MENU" : "START");
+    if (button == SDL_GAMEPAD_BUTTON_BACK)
+        return badge(r,x,y,nintendo ? "-" : family == controls::Layout::Xbox ? "VIEW" : "BACK");
+    auto name = SDL_GetGamepadStringForButton(button);
+    std::string upper = name ? name : "UNKNOWN";
+    for (char& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
+    badge(r,x,y,upper);
 }
 }

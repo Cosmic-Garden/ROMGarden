@@ -1,6 +1,7 @@
 #include "catalog.hpp"
 #include "instance.hpp"
 #include "sessions.hpp"
+#include <QElapsedTimer>
 #include "actions.hpp"
 #include "library.hpp"
 #include <QJsonArray>
@@ -41,7 +42,13 @@ public:
         SDL_Init(SDL_INIT_GAMEPAD);
     }
     ~Controller() { SDL_CloseGamepad(pad); SDL_Quit(); }
+    void release(QQuickView& view) {
+        if (pad) SDL_CloseGamepad(pad);
+        pad=nullptr;
+        reset(view);
+    }
     void poll(QQuickView& view) {
+        if (!view.isVisible() || !view.isActive()) { release(view); return; }
         SDL_PumpEvents();
         SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
         SDL_UpdateGamepads();
@@ -56,7 +63,7 @@ public:
             if (count) pad = SDL_OpenGamepad(ids[0]);
             SDL_free(ids);
         }
-        if (!pad || !view.isActive()) { reset(view); return; }
+        if (!pad || !view.isVisible() || !view.isActive()) { reset(view); return; }
         dispatch(view, pad, SDL_GetTicks(), layout);
     }
     void dispatch(QQuickView& view, SDL_Gamepad* device, Uint64 now = SDL_GetTicks(),
@@ -227,13 +234,13 @@ int main(int argc, char** argv) {
         controller.reset(view);
     });
     QTimer poll;
-    QObject::connect(&poll, &QTimer::timeout, [&] { controller.poll(view); });
+    QObject::connect(&poll, &QTimer::timeout, [&] { if (view.pendingPlayer) controller.release(view); else controller.poll(view); });
     if (!smoke) {
         poll.start(30);
-        QObject::connect(&view,&QWindow::activeChanged,[&] { controller.reset(view); });
+        QObject::connect(&view,&QWindow::activeChanged,[&] { controller.release(view); });
         QObject::connect(&view,&QWindow::visibleChanged,[&](bool visible) {
             if (visible) poll.start(30);
-            else poll.stop();
+            else { poll.stop(); controller.release(view); }
         });
     }
     if (smoke) QTimer::singleShot(700, [&] {
@@ -263,6 +270,116 @@ int main(int argc, char** argv) {
             QCoreApplication::sendEvent(&view, &press);
         };
         bool ok = !image.isNull() && catalog.games().size() == 4;
+        if (app.arguments().contains("--library-3ds")) {
+            // Use a disposable managed copy of the same idle ARM program as the standalone probe.
+            try {
+                QTemporaryDir source;
+                if (!source.isValid() || !library::has3dsPreview()) { app.exit(20); return; }
+                // Check the installer with a synthetic NCSD header in a separate library.
+                QTemporaryDir sandbox;
+                const QString titleId = "0004000000012300";
+                const auto variant = source.filePath("Variant");
+                const auto folder = variant+"/luma/titles/"+titleId;
+                QByteArray image(512,0);
+                image.replace(256,4,"NCSD");
+                image.replace(264,8,QByteArray::fromHex("0023010000000400"));
+                const auto file = source.filePath("Test.cci");
+                auto put = [](QString path, QByteArray bytes) {
+                    QFile f(path);
+                    return f.open(QIODevice::WriteOnly) && f.write(bytes)==bytes.size();
+                };
+                if (!sandbox.isValid() || !QDir().mkpath(folder+"/romfs/a/0") ||
+                    !put(file,image) || !put(folder+"/romfs/a/0/1","original") ||
+                    !put(folder+"/code.ips",QByteArray::fromHex("5041544348000001000141454f46"))) {
+                    app.exit(31); return;
+                }
+                auto modified = library::inspectMod(file,variant);
+                const auto installed = library::importRom(QDir(sandbox.path()),modified,"Modified",{},false);
+                const auto installedPath = "Azahar/load/mods/"+titleId;
+                if (modified.mod.files.size()!=2 || installed.meta["modTitleId"]!=titleId ||
+                    !installed.dir.exists(installedPath+"/romfs/a/0/1") ||
+                    !installed.dir.exists(installedPath+"/code.ips") ||
+                    !put(folder+"/romfs/a/0/1","changed")) { app.exit(32); return; }
+                try {
+                    library::importRom(QDir(sandbox.path()),modified,"Changed",{},false);
+                    app.exit(33); return;
+                } catch (const std::runtime_error&) {}
+                if (QDir(sandbox.filePath("Library")).entryList(QDir::Dirs|QDir::Hidden|QDir::NoDotAndDotDot).size()!=1 ||
+                    !put(file,image.replace(264,1,"X"))) { app.exit(34); return; }
+                try {
+                    library::inspectMod(file,variant);
+                    app.exit(35); return;
+                } catch (const std::runtime_error&) {}
+                QFile fixture(source.filePath("Garden Test.3dsx"));
+                constexpr uint32_t words[]{0x58534433,0x00080020,0,0,4,0,0,0,0,0,0,0,0,0,0xeafffffe};
+                if (!fixture.open(QIODevice::WriteOnly) ||
+                    fixture.write(reinterpret_cast<const char*>(words),sizeof(words)) != sizeof(words)) {
+                    app.exit(21); return;
+                }
+                fixture.close();
+                const auto rom = library::inspect(fixture.fileName());
+                const auto game = library::importRom(QDir(temp->path()),rom,"Garden Test",{},false);
+                const auto id = "game:" + game.meta["id"].toString();
+                if (!rom.data.isEmpty() || !catalog.addImported(game) || !catalog.rebuild()) {
+                    app.exit(22); return;
+                }
+                key(Qt::Key_P);
+                key(Qt::Key_Up);
+                key(Qt::Key_Return);
+                QCoreApplication::processEvents();
+                if (catalog.games().size() != 1 || catalog.games().first().toMap()["id"] != id ||
+                    catalog.contentHash(id) != rom.sha) { app.exit(23); return; }
+                for (int run = 1; run <= 2; ++run) {
+                    if (app.arguments().contains("--check-focus")) {
+                        view.setTitle("ROMGarden focus test - click this title bar");
+                        QElapsedTimer limit;
+                        limit.start();
+                        while (!view.isActive() || GetForegroundWindow()!=reinterpret_cast<HWND>(view.winId())) {
+                            if (limit.elapsed()>90000) { app.exit(29); return; }
+                            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents,50);
+                            Sleep(10);
+                        }
+                        view.setTitle("ROMGarden");
+                        qInfo("Foreground library verified before launch %d",run);
+                    }
+                    const bool nativeFocus=app.arguments().contains("--check-focus");
+                    if (!nativeFocus) {
+                        key(Qt::Key_Return);
+                        if (!view.rootObject()->property("details").toBool()) { app.exit(24); return; }
+                        if (preview) view.grabWindow().save("3ds-menu.png");
+                    }
+                    QEventLoop wait;
+                    bool hidden = false;
+                    QObject::connect(&view,&QWindow::visibleChanged,&wait,[&](bool shown) {
+                        if (!shown) hidden = true;
+                        else if (hidden) wait.quit();
+                    });
+                    QTimer::singleShot(30000,&wait,&QEventLoop::quit);
+                    if (nativeFocus) sessions.play(id,true);
+                    else key(Qt::Key_Return);
+                    if (!view.pendingPlayer || view.rootObject()->isEnabled()) { app.exit(31); return; }
+                    // A second queued Play must be ignored before the first frame.
+                    sessions.play(id,true);
+                    wait.exec();
+                    if (view.pendingPlayer || !hidden || !view.isVisible() || catalog.history(id)["count"].toInt() != run ||
+                        !game.dir.exists("Azahar/nand")) {
+                        app.exit(25); return;
+                    }
+                }
+                ok &= actions.run("remove",id,{});
+                int skipped = 0;
+                const auto removed = library::scanRemoved(QDir(temp->path()),skipped);
+                if (skipped || removed.size() != 1) { app.exit(26); return; }
+                library::restoreRemoved(QDir(temp->path()),removed.first());
+                ok &= catalog.rebuild() && game.dir.exists("Azahar/nand") && catalog.history(id)["count"].toInt() == 2 &&
+                      library::inspect(fixture.fileName()).sha == rom.sha;
+                app.exit(ok ? 0 : 27);
+            } catch (const std::exception& error) {
+                qWarning("%s",error.what());
+                app.exit(28);
+            }
+            return;
+        }
         auto themePanel = view.rootObject()->findChild<QQuickItem*>("themePanel");
         if (!themePanel) { app.exit(18); return; }
         key(Qt::Key_F1);
@@ -723,6 +840,29 @@ int main(int argc, char** argv) {
         key(Qt::Key_Return);
         ok &= bin->property("pending").toString() == "delete";
         if (preview) view.grabWindow().save("delete.png");
+        view.rootObject()->setProperty("controller",false);
+        QCoreApplication::processEvents();
+        auto hoverBin = [&](int index) {
+            // Repeater delegates belong to the visual tree.
+            auto findAction = [&](auto&& self, QQuickItem* parent) -> QQuickItem* {
+                if (parent->objectName()=="binAction"+QString::number(index)) return parent;
+                for (auto child : parent->childItems())
+                    if (auto found=self(self,child)) return found;
+                return nullptr;
+            };
+            auto button = findAction(findAction,bin);
+            if (!button) { qWarning("Missing bin action %d",index); return false; }
+            auto center = button->mapToScene(button->boundingRect().center());
+            movePointer(center);
+            movePointer(center + QPointF(2,0));
+            if (!button->property("selected").toBool()) {
+                qWarning("Hover did not select bin action %d at %d,%d",index,int(center.x()),int(center.y()));
+                return false;
+            }
+            return button->property("removal").toBool()==(index==1);
+        };
+        ok &= hoverBin(1) && hoverBin(0);
+        bin->setProperty("actionIndex",0);
         key(Qt::Key_Return); // Cancel
         ok &= bin->property("pending").toString().isEmpty();
         key(Qt::Key_Return); // Restore
@@ -731,7 +871,7 @@ int main(int argc, char** argv) {
         ok &= !bin->isVisible();
         // Exercise both irreversible paths only on the three temporary loose fixtures.
         for (auto name : {"Lunar Post.gb", "Starlight Trail.gbc", "Wildflower.gba"})
-            catalog.removeGame(QString("file:")+name);
+            ok &= actions.run("remove",QString("file:")+name,{});
         key(Qt::Key_B);
         auto binCount = [&] {
             return actions.recycleBin().value("rows").toList().size();

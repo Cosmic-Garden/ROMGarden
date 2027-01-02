@@ -329,7 +329,12 @@ void Save::pack(const fs::path& path, std::span<const char> bytes, bool state, c
 }
 
 std::vector<char> Save::unpack(const fs::path& path, bool state) const {
-    auto data = readBytes(path, (state ? 32 : 16) * 1024 * 1024 + 4096);
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    constexpr int stateMiB = 512;
+#else
+    constexpr int stateMiB = 32;
+#endif
+    auto data = readBytes(path, (state ? stateMiB : 16) * 1024 * 1024 + 4096);
     auto end = std::ranges::find(data, '\n');
     if (end == data.end() || end - data.begin() > 4096) throw std::runtime_error("Invalid metadata");
     auto meta = Json::parse(data.begin(), end);
@@ -341,6 +346,21 @@ std::vector<char> Save::unpack(const fs::path& path, bool state) const {
     if (data.empty() || meta.at("sha256") != hash(data)) throw std::runtime_error("Checksum failed");
     return data;
 }
+
+#ifdef ROMGARDEN_AZAHAR_PROBE
+int Save::lastSlot() const {
+    try {
+        const auto path=folder/"last-slot.json";
+        if (!fs::exists(path)) return 1;
+        auto slot=Json::parse(readBytes(path,256)).at("slot").get<int>();
+        return slot>=0 && slot<=9 ? slot : 1;
+    } catch (const std::exception&) { return 1; }
+}
+void Save::rememberSlot(int slot) const {
+    if (slot<0 || slot>9) throw std::runtime_error("Invalid slot");
+    atomicWrite(folder/"last-slot.json",Json{{"slot",slot}}.dump());
+}
+#endif
 
 fs::path Save::statePath(int slot) const {
     if (slot < 0 || slot > 9) throw std::runtime_error("Invalid slot");

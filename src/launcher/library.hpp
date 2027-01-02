@@ -5,10 +5,19 @@
 #include <QStringList>
 
 namespace library {
+struct Mod {
+    QString folder, titleId;
+    QJsonObject files;
+    qint64 bytes = 0;
+};
 struct Rom {
     QByteArray data;
     QString file, sha, platform;
     int capacity;
+    // Large 3DS images are copied from disk and verified before publication.
+    QString source;
+    qint64 sourceSize = 0;
+    Mod mod;
 };
 struct Entry {
     QDir dir;
@@ -18,7 +27,10 @@ struct Entry {
     QString romPath() const;
     QString dataPath() const;
 };
+bool is3ds(const QString& path);
+bool has3dsPreview();
 Rom inspect(const QString& path, const QString& patch = {});
+Rom inspectMod(const QString& source, const QString& folder);
 Entry load(const QDir& dir);
 QString moveRemoved(const QDir& root, const QString& id, const QString& file, const QString& hash);
 struct Removed {

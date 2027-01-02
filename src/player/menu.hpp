@@ -58,9 +58,14 @@ struct Menu {
     SaveAction pending{}, action{}, profilePrompt{};
     bool handleSaves(bool select, bool up, bool down);
     bool active{}, disconnected{}, capturing{}, gamepad{};
-    int page{}, row{};
+    static constexpr int Home = 4;
+    int page{}, row{}, homeRow{};
+    int homeCount() const { return draft.isDS() ? 10 : 8; }
+    bool pointHome(float x, float y, bool click);
     Settings draft;
     std::string notice;
+    bool exitSelected{}, screenPreview{}, cancelPreview{};
+    DsDisplay beforePreview{};
     bool confirmExit{}, exitFromGame{}, quit{}, confirmRestart{}, confirmShortcut{};
     void requestExit(const Settings& settings, bool controller);
     bool bindExit(int button);

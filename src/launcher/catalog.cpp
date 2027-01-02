@@ -211,12 +211,14 @@ bool Catalog::scan() {
                 auto entry = library::load(dir);
                 file = entry.romPath();
                 data = entry.dataPath();
+                // The verified import digest avoids hashing multi-GB games on each refresh.
+                if (library::is3ds(file)) keys.insert("game:"+id,game["sha256"].toString());
                 QFileInfo active(entry.dataPath()+"/active.json");
                 if (active.exists()) stamp = active.lastModified();
             } catch (const std::exception&) { file.clear(); }
         }
         files.insert("game:"+id,file);
-        if (!file.isEmpty()) {
+        if (!file.isEmpty() && !library::is3ds(file)) {
             QFile src(file);
             QCryptographicHash hash(QCryptographicHash::Sha256);
             if (src.size() <= (platform(QFileInfo(file)) == "NDS" ? 512 : 32)*1024*1024 &&
@@ -224,7 +226,7 @@ bool Catalog::scan() {
                 keys.insert("game:"+id,QString::fromLatin1(hash.result().toHex()));
         }
         if (!add("game:" + id, game["title"].toString().trimmed(),
-                 platform(QFileInfo(rom)), art.isEmpty() ? QString{} : root.relativeFilePath(art),
+                 library::is3ds(rom) && source == "Managed" ? "3DS" : platform(QFileInfo(rom)), art.isEmpty() ? QString{} : root.relativeFilePath(art),
                  stamp.isValid() ? stamp.toMSecsSinceEpoch() : 0, source, !file.isEmpty(), QFileInfo(dir.absolutePath()).birthTime(),data))
             return false;
     }
@@ -266,9 +268,19 @@ bool Catalog::scan() {
     return true;
 }
 
-void Catalog::removeGame(const QString& id) {
-    library::moveRemoved(root,id,paths.value(id),hashes.value(id));
-    rebuild();
+bool Catalog::forgetRemoved(const QString& id) {
+    // The move succeeded. Only the UI thread owns the SQLite connection.
+    QSqlQuery q(db);
+    q.prepare("DELETE FROM games WHERE id=?");
+    q.addBindValue(id);
+    if (!q.exec() || q.numRowsAffected()!=1) return rebuild();
+    paths.remove(id);
+    hashes.remove(id);
+    icons.remove(id);
+    dataPaths.remove(id);
+    message = QString("%1 indexed").arg(paths.size());
+    refresh();
+    return true;
 }
 
 // importRom has already verified the new copy. Leave unrelated ROMs alone
@@ -278,23 +290,49 @@ bool Catalog::addImported(const library::Entry& entry) {
     const auto title = entry.meta["title"].toString();
     const auto file = entry.romPath();
     const auto cover = localFile(entry.dir,entry.meta["cover"].toString());
-    const QFileInfo active(entry.dataPath()+"/active.json");
+    return indexGame(id,title,file,cover,localFile(entry.dir,entry.meta["icon"].toString()),
+                     entry.dataPath(),entry.meta["sha256"].toString(),QFileInfo(entry.dir.absolutePath()));
+}
+
+bool Catalog::addRestored(const library::Removed& item) {
+    if (!item.gameId.isEmpty()) {
+        try {
+            return addImported(library::load(QDir(root.filePath("Library/"+item.name))));
+        } catch (const std::exception&) { return false; }
+    }
+    const QFileInfo file(root,item.name);
+    QString cover;
+    for (auto suffix : {".png", ".jpg", ".jpeg"}) {
+        cover = localFile(root,file.completeBaseName()+suffix);
+        if (!cover.isEmpty()) break;
+    }
+    return indexGame("file:"+item.name,file.completeBaseName(),file.absoluteFilePath(),cover,
+                     localFile(root,file.completeBaseName()+".icon.png"),root.filePath("Data/"+item.hash),
+                     item.hash,file);
+}
+
+bool Catalog::indexGame(const QString& id, const QString& title, const QString& file,
+                        const QString& cover, const QString& icon, const QString& data,
+                        const QString& hash, const QFileInfo& origin) {
+    const QFileInfo active(data+"/active.json");
     QSqlQuery q(db);
-    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,0,'Managed',1,?,?)");
+    q.prepare("INSERT INTO games VALUES(?,?,?,?,?,?,?,?,1,?,?)");
     q.addBindValue(id);
     q.addBindValue(title);
     q.addBindValue(folded(title));
-    q.addBindValue(platform(QFileInfo(file)));
+    q.addBindValue(library::is3ds(file) ? "3DS" : platform(QFileInfo(file)));
     q.addBindValue(cover.isEmpty() ? QString{} : root.relativeFilePath(cover));
-    const auto stats = playStats(entry.dataPath());
+    const auto stats = playStats(data);
     q.addBindValue(stats.last ? stats.last : (active.exists() ? active.lastModified().toMSecsSinceEpoch() : 0));
-    q.addBindValue(QFileInfo(entry.dir.absolutePath()).birthTime().toMSecsSinceEpoch());
+    q.addBindValue(int(read(root.filePath("Config/favourites.json")).array().contains(id)));
+    q.addBindValue(id.startsWith("file:") ? QStringLiteral("Local file") : QStringLiteral("Managed"));
+    q.addBindValue(origin.birthTime().toMSecsSinceEpoch());
     q.addBindValue(stats.total / 60000);
     if (!q.exec()) return false;
-    dataPaths.insert(id,entry.dataPath());
+    dataPaths.insert(id,data);
     paths.insert(id,file);
-    hashes.insert(id,entry.meta["sha256"].toString());
-    icons.insert(id,localFile(entry.dir,entry.meta["icon"].toString()));
+    hashes.insert(id,hash);
+    icons.insert(id,icon);
     message = QString("%1 indexed").arg(paths.size());
     refresh();
     return true;
@@ -308,6 +346,8 @@ QVariantMap Catalog::history(const QString& id) const {
     return {{"total",stats.total},{"count",stats.count},{"longest",stats.longest},
             {"rows",stats.rows.mid(0,10)}};
 }
+
+bool Catalog::has3dsPreview() const { return library::has3dsPreview(); }
 
 bool Catalog::rebuild() {
     const bool success = scan();

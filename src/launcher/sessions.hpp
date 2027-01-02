@@ -1,5 +1,6 @@
 #pragma once
 #include "catalog.hpp"
+#include "library.hpp"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QMenu>
@@ -21,6 +22,12 @@
 class LibraryView : public QQuickView {
     QPointF lastPointer = {-1,-1};
 public:
+    DWORD pendingPlayer{};
+    void handoff(DWORD pid) {
+        pendingPlayer=pid;
+        rootObject()->setEnabled(!pid);
+        if (!pid && isVisible()) rootObject()->forceActiveFocus();
+    }
     bool event(QEvent* event) override {
         if (event->type() == QEvent::MouseMove) {
             auto position = static_cast<QMouseEvent*>(event)->globalPosition();
@@ -45,10 +52,22 @@ public:
     void restore() {
         if (windowState() == Qt::WindowMinimized) showNormal();
         else show();
+        rootObject()->forceActiveFocus();
         raise();
         if (!SetForegroundWindow(reinterpret_cast<HWND>(winId()))) requestActivate();
     }
     bool nativeEvent(const QByteArray& type, void* data, qintptr* result) override {
+        auto msg=static_cast<MSG*>(data);
+        if (msg->message==WM_APP+72 && pendingPlayer) {
+            const auto player=reinterpret_cast<HWND>(msg->lParam);
+            DWORD pid{};
+            GetWindowThreadProcessId(player,&pid);
+            // Only transfer focus from this library to its own pending player.
+            if (pid==pendingPlayer && IsWindowVisible(player) && GetForegroundWindow()==msg->hwnd)
+                SetForegroundWindow(player);
+            *result=0;
+            return true;
+        }
         if (static_cast<MSG*>(data)->message == WM_APP + 71) {
             restore();
             *result = 0;
@@ -87,6 +106,10 @@ class Sessions : public QObject {
             settings.sync();
         });
     }
+    bool hideOnPlay() const {
+        return (testing || (tray.isVisible() && QSystemTrayIcon::isSystemTrayAvailable())) &&
+               settings.value("hideOnPlay",true).toBool();
+    }
     void checkGames() {
         bool crashed = false;
         for (auto it = games.begin(); it != games.end();) {
@@ -94,8 +117,8 @@ class Sessions : public QObject {
                 if (it->ready && WaitForSingleObject(it->ready,0) == WAIT_OBJECT_0) {
                     CloseHandle(it->ready);
                     it->ready = nullptr;
-                    if ((testing || (tray.isVisible() && QSystemTrayIcon::isSystemTrayAvailable())) &&
-                        settings.value("hideOnPlay",true).toBool()) view.hide();
+                    if (hideOnPlay()) view.hide();
+                    if (view.pendingPlayer==GetProcessId(it->process)) view.handoff(0);
                 }
                 ++it;
                 continue;
@@ -103,6 +126,7 @@ class Sessions : public QObject {
             DWORD code = 0;
             // Player displays its own error dialog for handled errors (exit 1).
             if (!GetExitCodeProcess(it->process,&code) || code > 1) crashed = true;
+            if (view.pendingPlayer==GetProcessId(it->process)) view.handoff(0);
             it = games.erase(it);
         }
         if (games.empty()) {
@@ -112,6 +136,7 @@ class Sessions : public QObject {
         }
         if (crashed) {
             view.restore();
+            if (testing) { qWarning("Player process failed"); return; }
             QMessageBox::warning(nullptr,"ROMGarden","The Player closed unexpectedly. Unsaved progress may be lost.");
         }
     }
@@ -158,13 +183,19 @@ public:
         });
         tray.show();
     }
-    Q_INVOKABLE void play(const QString& id) {
+    Q_INVOKABLE void play(const QString& id, bool controller = false) {
+        if (!view.isVisible() || view.pendingPlayer) return;
         const auto file = catalog.path(id);
         if (!QFileInfo(file).isFile()) {
             QMessageBox::warning(nullptr,"ROMGarden","ROM unavailable. Refresh the library and check the game files.");
             return;
         }
         const QDir root(QCoreApplication::applicationDirPath());
+        const bool threeDS = library::is3ds(file);
+        if (threeDS && !library::has3dsPreview()) {
+            QMessageBox::warning(nullptr,"ROMGarden","Install the complete ROMGarden package to play this 3DS game.");
+            return;
+        }
         auto key = "Local\\ROMGarden.Ready." + QUuid::createUuid().toString(QUuid::WithoutBraces);
         HANDLE ready = CreateEventW(nullptr,TRUE,FALSE,key.toStdWString().c_str());
         if (!ready) {
@@ -172,7 +203,7 @@ public:
             return;
         }
         QProcess player;
-        player.setProgram(root.filePath("ROMGarden.Player.exe"));
+        player.setProgram(root.filePath(threeDS ? "ROMGarden.3DS.exe" : "ROMGarden.Player.exe"));
         player.setWorkingDirectory(root.absolutePath());
         QStringList args{QFileInfo(file).absoluteFilePath()};
         if (testing) args << "--smoke";
@@ -180,8 +211,12 @@ public:
         auto env = QProcessEnvironment::systemEnvironment();
         if (testing) {
             env.insert("SDL_AUDIODRIVER","dummy");
-            env.insert("SDL_VIDEODRIVER","dummy");
+            if (threeDS && qApp->arguments().contains("--check-focus"))
+                env.insert("ROMGARDEN_CHECK_FOCUS","1");
+            else env.insert("SDL_VIDEODRIVER","dummy");
         }
+        if (threeDS) env.insert("ROMGARDEN_3DS_PAD",controller ? "1" : "0");
+        env.insert("ROMGARDEN_LIBRARY_HWND",QString::number(qulonglong(view.winId())));
         env.insert("ROMGARDEN_READY",key);
         env.insert("ROMGARDEN_LIBRARY_PID",QString::number(QCoreApplication::applicationPid()));
         player.setProcessEnvironment(env);
@@ -189,7 +224,7 @@ public:
         // Detached ownership keeps games alive when the library exits.
         if (!player.startDetached(&pid)) {
             CloseHandle(ready);
-            QMessageBox::warning(nullptr,"ROMGarden","Cannot start ROMGarden.Player.exe. Check the portable installation.");
+            QMessageBox::warning(nullptr,"ROMGarden","Cannot start " + QFileInfo(player.program()).fileName() + ". Check the portable installation.");
             return;
         }
         HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,FALSE,DWORD(pid));
@@ -198,6 +233,10 @@ public:
             QMessageBox::warning(nullptr,"ROMGarden","Could not track the Player. Check whether the game opened.");
             return;
         }
+        // Hiding the foreground window before the player exists gives Windows
+        // permission to activate an unrelated application. Freeze input instead.
+        AllowSetForegroundWindow(DWORD(pid));
+        view.handoff(DWORD(pid));
         games.emplace_back(process,ready);
         timer.start(testing ? 10 : 200);
     }

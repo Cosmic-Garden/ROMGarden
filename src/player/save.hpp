@@ -46,6 +46,10 @@ public:
     StatePreview preview(int slot) const;
     std::vector<char> readState(int slot) const;
     std::string stateTime(int slot) const;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    int lastSlot() const;
+    void rememberSlot(int slot) const;
+#endif
     std::vector<std::string> backups() const;
     void exportNative(const std::filesystem::path& destination) const;
     void importNative(const std::filesystem::path& source, size_t capacity);

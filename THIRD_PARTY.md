@@ -1,3 +1,8 @@
+The 3DS Player uses a modified Azahar 2127.1.1 Libretro core
+under GPLv3. See Licenses/Azahar/NOTICE.md and CoreSource/azahar in the
+3DS package for changes, component licenses and corresponding source.
+Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+
 The launcher uses static liblzma from XZ Utils 5.8.5 under 0BSD (Licenses/liblzma.txt).
 https://github.com/tukaani-project/xz/releases/tag/v5.8.5
 

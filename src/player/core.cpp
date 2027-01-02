@@ -2,6 +2,9 @@
 #define NOMINMAX
 #include <windows.h>
 #include <libretro.h>
+#ifdef ROMGARDEN_AZAHAR_PROBE
+#include <SDL3/SDL.h>
+#endif
 #include <stdexcept>
 #include <map>
 
@@ -32,6 +35,45 @@ retro_pixel_format format = RETRO_PIXEL_FORMAT_UNKNOWN;
 void RETRO_CALLCONV quietLog(retro_log_level, const char*, ...) {}
 
 bool environment(unsigned cmd, void* data) {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    switch (cmd) {
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        auto& cb = *static_cast<retro_hw_render_callback*>(data);
+        if (!output->framebuffer || cb.context_type != RETRO_HW_CONTEXT_OPENGL_CORE ||
+            !cb.context_reset || !cb.bottom_left_origin) return false;
+        cb.get_current_framebuffer = []() -> uintptr_t { return output->framebuffer; };
+        cb.get_proc_address = [](const char* name) -> retro_proc_address_t {
+            return reinterpret_cast<retro_proc_address_t>(SDL_GL_GetProcAddress(name));
+        };
+        output->resetGraphics = cb.context_reset;
+        output->destroyGraphics = cb.context_destroy;
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SHUTDOWN:
+        output->shutdown = true;
+        return true;
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        *static_cast<const char**>(data) = systemDir.c_str();
+        return true;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        format = *static_cast<retro_pixel_format*>(data);
+        return format == RETRO_PIXEL_FORMAT_XRGB8888;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        static_cast<retro_log_callback*>(data)->log = quietLog;
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        auto var = static_cast<retro_variable*>(data);
+        auto it = options.find(var->key);
+        var->value = it == options.end() ? nullptr : it->second.c_str();
+        return var->value != nullptr;
+    }
+    case 74: // RETRO_ENVIRONMENT_GET_JIT_CAPABLE is missing from the pinned mGBA header.
+        *static_cast<bool*>(data) = true;
+        return true;
+    case RETRO_ENVIRONMENT_SET_GEOMETRY: return true;
+    }
+#endif
     if (output->ds) switch (cmd) {
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
@@ -79,8 +121,19 @@ bool environment(unsigned cmd, void* data) {
 }
 
 int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
-    if (port || index) return 0;
+    if (port) return 0;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    if (device == RETRO_DEVICE_ANALOG && id < 2) {
+        if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) return output->circle[id];
+        if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) return output->cStick[id];
+    }
+#endif
+    if (index) return 0;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    if (device == RETRO_DEVICE_POINTER) {
+#else
     if (device == RETRO_DEVICE_POINTER && output->ds) {
+#endif
         if (id == RETRO_DEVICE_ID_POINTER_X) return output->penX;
         if (id == RETRO_DEVICE_ID_POINTER_Y) return output->penY;
         return id == RETRO_DEVICE_ID_POINTER_PRESSED && output->penDown;
@@ -99,6 +152,10 @@ int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
     case RETRO_DEVICE_ID_JOYPAD_RIGHT: return output->pressed[Right];
     case RETRO_DEVICE_ID_JOYPAD_L: return output->pressed[L];
     case RETRO_DEVICE_ID_JOYPAD_R: return output->pressed[R];
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    case RETRO_DEVICE_ID_JOYPAD_L2: return output->zl;
+    case RETRO_DEVICE_ID_JOYPAD_R2: return output->zr;
+#endif
     case RETRO_DEVICE_ID_JOYPAD_L3: return output->ds && output->microphone;
     default: return 0;
     }
@@ -139,6 +196,15 @@ struct Core::Api {
 };
 
 Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    auto folder = host.azaharRoot.empty() ? dll.parent_path() / "profile" : host.azaharRoot;
+    std::filesystem::create_directories(folder);
+    auto name = folder.generic_u8string();
+    systemDir.assign(name.begin(),name.end());
+    options = {{"citra_graphics_api",host.framebuffer ? "OpenGL" : "Software"},{"citra_input_type","none"},
+               {"citra_analog_function","c_stick"},
+               {"citra_use_libretro_save_path","LibRetro Default"}};
+#endif
     host.ds = dll.filename() == L"melondsds_libretro.dll";
     if (host.ds) {
         const auto dir = dll.parent_path().parent_path() / "Data" / "melon-system";
@@ -164,6 +230,9 @@ Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
     api->set_environment(environment);
     api->set_video_refresh([](const void* data, unsigned w, unsigned h, size_t pitch) {
         if (!data) return;
+#ifdef ROMGARDEN_AZAHAR_PROBE
+        output->hardwareFrame = data == RETRO_HW_FRAME_BUFFER_VALID;
+#endif
         if (!output->ds) return output->video(data,w,h,pitch);
         if (w != 256 || h != 384 || pitch < w*4) return;
         static uint16_t frame[256*384];
@@ -186,6 +255,20 @@ Core::Core(const std::filesystem::path& dll, Host& host) : api(nullptr) {
     api->set_input_state(input);
     api->init();
 }
+
+#ifdef ROMGARDEN_AZAHAR_PROBE
+Timing Core::load3ds(const std::filesystem::path& path) {
+    auto file = path.generic_u8string();
+    retro_game_info game{reinterpret_cast<const char*>(file.c_str()),nullptr,0,nullptr};
+    loaded = api->load_game(&game);
+    if (loaded && output->resetGraphics) output->resetGraphics();
+    if (!loaded || (!output->resetGraphics && format != RETRO_PIXEL_FORMAT_XRGB8888))
+        throw std::runtime_error("Azahar could not start this game. Choose compatible .3dsx homebrew or a decrypted cartridge image.");
+    retro_system_av_info info{};
+    api->get_system_av_info(&info);
+    return {info.timing.fps,info.timing.sample_rate};
+}
+#endif
 
 Timing Core::load(std::span<const char> rom) {
     retro_game_info game{output->ds ? "game.nds" : nullptr, rom.data(), rom.size(), ""};
@@ -218,7 +301,12 @@ std::string Core::version() const {
 
 std::vector<char> Core::snapshot() {
     auto size = api->serialize_size();
-    if (!size || size > 32 * 1024 * 1024) throw std::runtime_error("Unsupported state size");
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    constexpr size_t limit = 512u * 1024 * 1024;
+#else
+    constexpr size_t limit = 32u * 1024 * 1024;
+#endif
+    if (!size || size > limit) throw std::runtime_error("Unsupported state size");
     std::vector<char> bytes(size);
     if (!api->serialize(bytes.data(), size)) throw std::runtime_error("Could not capture state");
     return bytes;
@@ -234,6 +322,9 @@ std::span<char> Core::saveRam() {
 }
 
 Core::~Core() {
+#ifdef ROMGARDEN_AZAHAR_PROBE
+    if (loaded && output->destroyGraphics) output->destroyGraphics();
+#endif
     if (loaded) api->unload_game();
     api->deinit();
     FreeLibrary(api->module);

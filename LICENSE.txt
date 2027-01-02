@@ -9,7 +9,8 @@ the library artwork and other original project material except where a
 separate license is specified. Each copyright holder grants permissions
 only for the material they own.
 
-ROMGarden.Player.exe and the Player material identified in PLAYER-LICENSE.txt
+ROMGarden.Player.exe, ROMGarden.3DS.exe and Player material identified
+in PLAYER-LICENSE.txt
 are available under GNU GPL version 3 only. In a portable installation, see
 Licenses/PLAYER-LICENSE.txt and Licenses/GPL-3.0-only.txt. None of the
 noncommercial or redistribution restrictions below apply to the GPL grant.

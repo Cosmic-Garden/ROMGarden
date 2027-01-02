@@ -91,3 +91,5 @@ dist/
 /Logs/
 /Library/
 /Config/
+Local3DS/
+*.romfs

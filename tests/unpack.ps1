@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination,
-    [string]$CoreBuild)
+    [string]$CoreBuild, [switch]$With3DS)
 $ErrorActionPreference = 'Stop'
 $archives = @(Get-ChildItem -LiteralPath $Source -File -Filter '*.zip')
 if ($archives.Count -ne 1 -or $archives[0].Name -notmatch '^ROMGarden-v(\d+\.\d+\.\d+)-Windows-x64\.zip$') {
@@ -65,5 +65,5 @@ foreach ($excluded in 'src/launcher','assets/library.ico','assets/icons.py','cma
         throw "Launcher material in Player source package: $excluded"
     }
 }
-& "$PSScriptRoot/notices.ps1" $Destination
+& "$PSScriptRoot/notices.ps1" $Destination -AzaharPreview:$With3DS
 Write-Host "Verified $($zip.Name) SHA256 $hash"

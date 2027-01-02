@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Package, [string]$QtSdk)
+param([Parameter(Mandatory)][string]$Package, [string]$QtSdk, [switch]$AzaharPreview)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $Package).Path
 foreach ($file in 'Licenses/inih.txt','Licenses/blip_buf-LGPL-2.1.txt','Licenses/mGBA-components.txt',
@@ -13,6 +13,12 @@ $qt = @{
     qtbase = '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80'
     qtdeclarative = '1f03a2b8f5588b4face7da87926e9b2c1372b3a32157c52df07a75067a9db1af'
     qtsvg = '35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438'
+}
+if ($AzaharPreview) {
+    foreach ($path in "ROMGarden.3DS.exe","azahar_libretro.dll","CoreSource/azahar/source.tar.gz",
+        "PlayerSource/tests/azahar.cpp","PlayerSource/cmake/azahar/Build.ps1","Licenses/Azahar/NOTICE.md") {
+        if (!(Get-Item "$root/$path").Length) { throw "Missing 3DS package input $path" }
+    }
 }
 $allowed = @{}
 foreach ($module in $qt.Keys) {
@@ -41,8 +47,9 @@ foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
     if ($file.Name -match '^(msvcp|vcruntime|concrt|vcomp|vccorlib|mfc|ucrtbase|api-ms-win-crt).*\.dll$') {
         throw "Microsoft runtime in portable package: $rel"
     }
+    if ($AzaharPreview -and $rel -in 'ROMGarden.3DS.exe','azahar_libretro.dll') { continue }
     if ($rel -in 'ROMGarden.exe','ROMGarden.Player.exe','SDL3.dll','Cores/mgba_libretro.dll','Cores/melondsds_libretro.dll') { continue }
-    if ($file.Extension -in '.exe','.msi','.com','.sys','.gb','.gbc','.gba','.nds','.sav','.state','.backup') {
+    if ($file.Extension -in '.exe','.msi','.com','.sys','.gb','.gbc','.gba','.nds','.romfs','.3ds','.cci','.cia','.3dsx','.sav','.state','.backup') {
         throw "Unexpected packaged file: $rel"
     }
     if ($file.Extension -ne '.dll') { continue }

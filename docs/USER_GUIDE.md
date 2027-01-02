@@ -1,14 +1,14 @@
 # ROMGarden user guide
 
-[Download](https://github.com/Cosmic-Garden/ROMGarden/releases/latest) | [Controllers](#controllers-in-v122) | [Library](#browse-the-library) | [Import and patch](#import-and-manage-a-game) | [Controls](#play-a-local-game) | [Settings](#adjust-settings) | [Saves](#profiles-states-and-recovery) | [Nintendo DS](#nintendo-ds)
+[Download](https://github.com/Cosmic-Garden/ROMGarden/releases/latest) | [Controllers](#controllers-in-v122) | [Library](#browse-the-library) | [Import and patch](#import-and-manage-a-game) | [Controls](#play-a-local-game) | [Settings](#adjust-settings) | [Saves](#profiles-states-and-recovery) | [Nintendo DS](#nintendo-ds) | [Nintendo 3DS](3DS_PREVIEW.md)
 
 ## Setup and upgrades
 
-Extract the ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games.
+Extract the ZIP to a writable folder and open **ROMGarden.exe**. Supply your own games. For 3DS cartridges in v1.3.0, [prepare the local resources](3DS_SETUP.txt) before playing. Keep the Local3DS folder when upgrading.
 
 The launcher requires the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If Windows reports a missing MSVCP140 or VCRUNTIME140 DLL, install the [official x64 package](https://aka.ms/vc14/vc_redist.x64.exe) once. ROMGarden itself runs offline. Keep the license and source folders with the download.
 
-To verify the download, save the matching .sha256 file from the same release. In PowerShell, run `Get-FileHash .\ROMGarden-v1.2.9-Windows-x64.zip -Algorithm SHA256` with your ZIP filename and compare the result with the checksum. Both executables show their version in Windows Properties under Details.
+To verify the download, save the matching .sha256 file from the same release. In PowerShell, run `Get-FileHash .\ROMGarden-v1.3.0-Windows-x64.zip -Algorithm SHA256` with your ZIP filename and compare the result with the checksum. The launcher and standard Player show their version in Windows Properties under Details.
 
 For an upgrade, close both apps and back up the entire old folder. Extract the new ZIP over a copy of that folder. Verify your library, profiles and in-game saves before relying on the new copy. Keep the original folder for rollback. See [Quick start](../QUICKSTART.txt).
 
@@ -26,7 +26,7 @@ ROMGarden detects the first connected SDL gamepad. To switch controllers, discon
 | Player settings | Click touchpad | View + Menu | Minus + Plus |
 | Fast-forward / screenshot | L3 / R3 | Press left / right stick | Press left / right stick |
 
-**Without a touchpad**, press the two small centre buttons together. On Xbox, View has overlapping rectangles and Menu has three lines. On Nintendo, use the minus and plus buttons. Generic controllers use Back and Start. Press both within 120 ms of each other. Release quickly to open Settings in a game. Hold for one second to request game exit, or two seconds to close the library. Pressing just one still performs its normal action after a short delay. On PlayStation, use the touchpad for the same actions.
+**Without a touchpad**, press the two small centre buttons together. On Xbox, View has overlapping rectangles and Menu has three lines. On Nintendo, use the minus and plus buttons. Generic controllers use Back and Start. Press both within 120 ms of each other. Release quickly to open Settings in a game. In the v1.3.0 preview, hold for two seconds to request game exit or close the library. Pressing just one still performs its normal action after a short delay. On PlayStation, use the touchpad for the same actions.
 
 **Wrong prompts?** Right-click the ROMGarden tray icon and choose **Controller layout**. Select Auto, PlayStation, Xbox, Nintendo or Generic. The choice applies to the library and the next game or controller connection. It changes the layout, not the physical availability of a touchpad. The setting is stored in `Config/controller.txt`. If your device lacks a required button, use F1 or Esc on the keyboard.
 
@@ -107,19 +107,20 @@ The bin lists removed games, including entries from v0.7.0. It shows each game's
 
 - **Restore** returns the entry to its original path and refreshes the library. A conflicting filename or managed game ID blocks restoration. Shortcuts need their original paths to work.
 - **Delete permanently** erases one selected entry. For a loose ROM, shared progress stays in Data. For a managed game, all versions, artwork, saves, states and backups in its folder are deleted. Its external import source stays untouched.
-- **Empty bin** deletes all listed entries. Unverified items are excluded from the list and total. Inspect those separately in Removed.
+- **Empty bin** deletes all listed entries. Unreadable entries are excluded from the list and total. The list uses stored details for managed games. ROMGarden checks their contents before restoring or deleting them. If a check fails, inspect the files in Removed.
 
 Both deletion actions start with Cancel selected. Confirmed deletion bypasses the Windows Recycle Bin and cannot be undone. Nothing expires automatically. Close games first. If a filesystem error interrupts deletion, check Removed for remaining files.
 
 ## Import and manage a game
 
-Click **Import**, press **I** on the keyboard or press **L2** on DualSense. Choose **Import ROM**, **Apply patch to a base ROM** or **Scan folder**. You can also drop one local file or folder on the library. Folder scans review supported files at the top level individually. Use the keyboard or mouse in file and confirmation dialogs. Cancel stops the remaining scan.
+Click **Import**, press **I** on the keyboard or press **L2** on DualSense. Choose **Import ROM**, **Apply patch to a base ROM**, **Scan folder** or **Install 3DS mod**. You can also drop one local file or folder on the library. Folder scans review supported files at the top level individually. Use the keyboard or mouse in file and confirmation dialogs. Cancel stops the remaining scan.
 
 - Import checks the game and copies it into a new folder with a permanent ID. Progress windows show when the launcher is checking or copying a game. You can cancel at the title and confirmation prompts. The new card appears without rescanning other games. Refresh to pick up unrelated changes on disk.
 - Import leaves the source untouched. A loose file beside the launcher will still appear as a separate card. Confirm duplicate titles or identical files only when you want another entry. If the Player has matching progress, you can copy it or start fresh. Close the game first.
 - Select the **Managed** card and choose **Play**. Use **Show active ROM** to locate the file for direct startup. The managed game has independent profiles, saves and screenshots. Playing the original file still uses the original progress.
 - **Rename** edits the library title. **Artwork** manages the cover and game icon. These changes preserve the game ID.
-- **Apply patch** on a managed card uses its current ROM. To use another base, choose **Import** instead. IPS, BPS, UPS and xDelta are supported. For xDelta, choose a .xdelta, .xdelta3, .vcdiff or .vcd file. The launcher accepts the default VCDIFF code table with raw or LZMA sections. It checks Adler-32 when present. Without a checksum the wrong base can yield an incorrect result. BPS and UPS verify checksums. IPS cannot identify the correct base. Use a trusted patch and match the required base version yourself.
+- **Install 3DS mod** creates a separate game with fresh saves. Select a managed cartridge or choose a decrypted .3ds or .cci file through Import. [Choose the extracted variant folder](3DS_PREVIEW.md#install-a-3ds-mod) containing the matching title ID.
+- **Apply patch** on a managed Game Boy or DS card uses its current ROM. To use another base, choose **Import** instead. IPS, BPS, UPS and xDelta are supported. For xDelta, choose a .xdelta, .xdelta3, .vcdiff or .vcd file. The launcher accepts the default VCDIFF code table with raw or LZMA sections. It checks Adler-32 when present. Without a checksum the wrong base can yield an incorrect result. BPS and UPS verify checksums. IPS cannot identify the correct base. Use a trusted patch and match the required base version yourself.
 - **Update ROM** accepts a replacement of the same platform. Compare the filename, size and hash before confirming. A matching save size cannot guarantee that a different game revision understands your progress. Keep a separate copy of important files.
 - Updates and patches preserve a verified snapshot before switching. Native saves and profile names carry forward, while states remain with their original ROM. An incompatible save size blocks the switch. **Roll back** lets you choose a snapshot by time and ROM hash. It backs up your current progress before restoring the selected version.
 - Allow disk space for complete copies. Previous revision directories and backups are retained. Use **Show active ROM** again after switching versions. Shortcuts to inactive versions need recreating. Keep the entire game folder together.
@@ -156,7 +157,7 @@ ROMGarden includes melonDS DS 1.4.0 (`Cores/melondsds_libretro.dll`). If you use
 
 Import a local uncompressed **.nds** file, place it beside the executables, or open it directly with the Player. Choose **NDS** in the platform filter. Both 256×192 screens appear vertically by default. With the mouse, click and drag on the lower screen. On DualSense, aim with the right stick and press L2 to touch. Leave L2 unassigned to other actions to use the stylus. DS X and Y default to C and V on the keyboard or Triangle and Square on DualSense. Remap them under Keyboard or Gamepad. The DS Player uses **Config/player-nds.json** to keep your existing bindings intact.
 
-In Settings, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
+In the v1.3.0 preview select **Layout** or **Swap screens** on the pause screen. Left and Right preview changes on the paused game. Apply with Enter or Cross. Esc or Circle cancels and restores the window. For the screen gap, open **More settings**. In v1.2.9, move one tab right from Saves and scroll to **DS layout**. Choose Vertical (default), Horizontal, Hybrid 2:1, Hybrid 3:1 or Single. Adjust the gap from 0 to 32 pixels in steps of four. Choose **Swap screens** or press **F2** on the keyboard to exchange the screens, including which one is visible in Single. The touch area follows the original lower screen and turns off when hidden. Each game remembers these choices across profiles. Screenshots keep both native screens stacked.
 
 Hold **F3** on the keyboard to simulate blowing into the DS microphone. The Player never opens a real microphone. Existing key bindings take priority over F2 and F3. Under **Saves → Cheat codes**, enter Action Replay lines of 16 hex digits each, separated by newlines or `+`. They run together as one group when enabled for the session. Back up first. Actual code effects and microphone reactions need game-specific testing.
 
@@ -177,7 +178,7 @@ The core uses replacement BIOS code and cartridge-specific save sizes. Save in-g
 | Pause and configure | F1 | Touchpad click |
 | Take screenshot | F12 | Right-stick click (R3) |
 | Fast-forward | Space | L3 (left stick click) |
-| Exit during gameplay | Esc | Hold the touchpad for one second |
+| Exit during gameplay | Esc | Hold the touchpad for two seconds (v1.3.0 preview) |
 
 ## Fast-forward and direct shortcuts
 
@@ -197,6 +198,8 @@ The pause menu and startup popup use SDL’s original pixel lettering. Windows G
 
 For four seconds at launch, a hint in the lower-right corner shows settings, exit and fast-forward shortcuts. It starts with controller prompts if a gamepad is connected, follows keyboard or gamepad button input and disappears on gameplay input. Disable **Show startup hints** on Playback to hide it on future launches.
 
+In the v1.3.0 preview the pause screen starts with **Resume** and **Saves and profiles**. Display switches immediately. Adjust volume with Left or Right, or select it to mute. Open **Controls** to remap buttons or **More settings** for the full tabs. Esc or Circle returns from a tab to the pause screen. Select Resume to apply changes. The 3DS preview plays a short volume sample too.
+
 Open Settings during gameplay to pause the game. Prompts follow the last input. Closing the window discards unapplied settings.
 
 | Action | Keyboard | DualSense |
@@ -205,12 +208,12 @@ Open Settings during gameplay to pause the game. Prompts follow the last input. 
 | Previous / next tab | Shift+Tab / Tab | L1 / R1 |
 | Move or adjust | Arrow keys | D-pad or left stick |
 | Select | Enter | Cross |
-| Save and exit Settings | Esc | Circle |
+| Back or resume | Esc | Circle |
 
 Save in-game before exiting. Closing the Player only writes existing save RAM.
 
-- On the **keyboard**, press **Esc** during gameplay to open the exit prompt. Press Enter to exit or Esc to cancel.
-- On **DualSense**, hold the touchpad down for one second until the ring fills. Press Cross to exit or Circle to cancel. Releasing within 350 ms opens Settings. Releasing after that but before the ring fills cancels the hold.
+- On the **keyboard**, press **Esc** during gameplay to open the exit prompt. In the preview, select Exit with Right and confirm with Enter, or press Esc to cancel.
+- On **DualSense**, in the v1.3.0 preview, hold the touchpad for two seconds until the bar fills. Cancel is selected first. Move right to Exit and press Cross to confirm, or Circle to go back. A shorter press opens Settings.
 
 You can also choose **Exit game** in Settings. Remap the exit shortcuts under **Keyboard** or **Gamepad**. Reset the corresponding page to restore its default. Older L2 exit bindings move to the touchpad once.
 

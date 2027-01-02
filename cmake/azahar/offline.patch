@@ -1,0 +1,770 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5d20265..cd2ec85 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -481,7 +481,7 @@ if (APPLE)
+         set(PLATFORM_LIBRARIES ${PLATFORM_LIBRARIES} ${MOLTENVK_LIBRARY})
+     endif()
+ elseif (WIN32)
+-    set(PLATFORM_LIBRARIES winmm ws2_32)
++    set(PLATFORM_LIBRARIES winmm)
+     if (MINGW)
+         # PSAPI is the Process Status API
+         set(PLATFORM_LIBRARIES ${PLATFORM_LIBRARIES} psapi imm32 version)
+diff --git a/externals/CMakeLists.txt b/externals/CMakeLists.txt
+index cfb63c3..9a64419 100644
+--- a/externals/CMakeLists.txt
++++ b/externals/CMakeLists.txt
+@@ -257,16 +257,6 @@ else()
+     )
+ endif()
+ 
+-# ENet
+-if(USE_SYSTEM_ENET)
+-    find_package(libenet REQUIRED)
+-    add_library(enet INTERFACE)
+-    target_link_libraries(enet INTERFACE libenet::libenet)
+-else()
+-    add_subdirectory(enet EXCLUDE_FROM_ALL)
+-    target_include_directories(enet INTERFACE ./enet/include)
+-endif()
+-
+ # Cubeb
+ if (ENABLE_CUBEB)
+     if(USE_SYSTEM_CUBEB)
+@@ -325,55 +315,6 @@ else()
+     target_disable_warnings(json-headers)
+ endif()
+ 
+-# OpenSSL
+-if (USE_SYSTEM_OPENSSL)
+-    find_package(OpenSSL 1.1)
+-    set(OPENSSL_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
+-else()
+-    # LibreSSL
+-    set(LIBRESSL_SKIP_INSTALL ON CACHE BOOL "")
+-    set(OPENSSLDIR "/etc/ssl/")
+-    add_subdirectory(libressl EXCLUDE_FROM_ALL)
+-    target_include_directories(ssl INTERFACE ./libressl/include)
+-    target_disable_warnings(ssl)
+-    target_compile_definitions(ssl PRIVATE -DHAVE_INET_NTOP)
+-    get_directory_property(OPENSSL_LIBRARIES
+-        DIRECTORY libressl
+-        DEFINITION OPENSSL_LIBS)
+-endif()
+-
+-# httplib
+-add_library(httplib INTERFACE)
+-if(USE_SYSTEM_CPP_HTTPLIB)
+-    find_package(CppHttp 0.14.1)
+-    # Detect if system cpphttplib is a shared library
+-    # this breaks building as Citra relies on functions that are moved
+-    # into the shared object.
+-    get_target_property(HTTP_LIBS httplib::httplib INTERFACE_LINK_LIBRARIES)
+-    if(HTTP_LIBS)
+-        message(WARNING "Shared cpp-http (${HTTP_LIBS}) not supported. Falling back to bundled...")
+-        target_include_directories(httplib INTERFACE ./httplib)
+-        target_disable_warnings(httplib)
+-    else()
+-        if(CppHttp_FOUND)
+-            target_link_libraries(httplib INTERFACE httplib::httplib)
+-        else()
+-            message(STATUS "Cpp-httplib not found or not suitable version! Falling back to bundled...")
+-            target_include_directories(httplib INTERFACE ./httplib)
+-            target_disable_warnings(httplib)
+-            endif()
+-    endif()
+-else()
+-    target_include_directories(httplib INTERFACE ./httplib)
+-    target_disable_warnings(httplib)
+-endif()
+-target_compile_options(httplib INTERFACE -DCPPHTTPLIB_OPENSSL_SUPPORT)
+-target_link_libraries(httplib INTERFACE ${OPENSSL_LIBRARIES})
+-
+-if (UNIX AND NOT APPLE)
+-    add_subdirectory(gamemode EXCLUDE_FROM_ALL)
+-endif()
+-
+ # cpp-jwt
+ if (ENABLE_WEB_SERVICE)
+     if (USE_SYSTEM_CPP_JWT)
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 814863e..33348dd 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -328,8 +328,6 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
+     hle/service/hid/hid_spvr.h
+     hle/service/hid/hid_user.cpp
+     hle/service/hid/hid_user.h
+-    hle/service/http/http_c.cpp
+-    hle/service/http/http_c.h
+     hle/service/ir/extra_hid.cpp
+     hle/service/ir/extra_hid.h
+     hle/service/ir/ir.cpp
+@@ -448,8 +446,6 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
+     hle/service/sm/sm.h
+     hle/service/sm/srv.cpp
+     hle/service/sm/srv.h
+-    hle/service/soc/soc_u.cpp
+-    hle/service/soc/soc_u.h
+     hle/service/ssl/ssl_c.cpp
+     hle/service/ssl/ssl_c.h
+     hw/aes/arithmetic128.cpp
+@@ -512,7 +508,7 @@ endif()
+ create_target_directory_groups(citra_core)
+ 
+ target_link_libraries(citra_core PUBLIC citra_common PRIVATE audio_core network video_core input_common)
+-target_link_libraries(citra_core PRIVATE Boost::boost Boost::serialization Boost::iostreams httplib)
++target_link_libraries(citra_core PRIVATE Boost::boost Boost::serialization Boost::iostreams bcrypt)
+ target_link_libraries(citra_core PUBLIC dds-ktx PRIVATE cryptopp fmt lodepng open_source_archives)
+ 
+ if (ENABLE_WEB_SERVICE)
+diff --git a/src/core/file_sys/archive_ncch.cpp b/src/core/file_sys/archive_ncch.cpp
+index 57be458..e531607 100644
+--- a/src/core/file_sys/archive_ncch.cpp
++++ b/src/core/file_sys/archive_ncch.cpp
+@@ -6,7 +6,6 @@
+ #include <memory>
+ #include <utility>
+ #include <vector>
+-#include "bad_word_list.app.romfs.h"
+ #include "common/archives.h"
+ #include "common/common_types.h"
+ #include "common/file_derived.h"
+@@ -24,9 +23,6 @@
+ #include "core/hle/service/am/am.h"
+ #include "core/hle/service/fs/archive.h"
+ #include "core/loader/loader.h"
+-#include "country_list.app.romfs.h"
+-#include "mii.app.romfs.h"
+-#include "shared_font.app.romfs.h"
+ 
+ SERIALIZE_EXPORT_IMPL(FileSys::NCCHArchive)
+ SERIALIZE_EXPORT_IMPL(FileSys::NCCHFile)
+@@ -153,65 +149,22 @@ ResultVal<std::unique_ptr<FileBackend>> NCCHArchive::OpenFile(const Path& path,
+     }
+ 
+     if (result != Loader::ResultStatus::Success) {
+-        // High Title ID of the archive: The category (https://3dbrew.org/wiki/Title_list).
+-        constexpr u32 shared_data_archive = 0x0004009B;
+-        constexpr u32 system_data_archive = 0x000400DB;
+-
+-        // Low Title IDs.
+-        constexpr u32 mii_data = 0x00010202;
+-        constexpr u32 region_manifest = 0x00010402;
+-        constexpr u32 ng_word_list = 0x00010302;
+-        constexpr u32 shared_font = 0x00014002;
+-        constexpr u32 shared_font_CHN = 0x00014102;
+-        constexpr u32 shared_font_KOR = 0x00014202;
+-        constexpr u32 shared_font_TWN = 0x00014302;
+-
+-        u32 high = static_cast<u32>(title_id >> 32);
+-        u32 low = static_cast<u32>(title_id & 0xFFFFFFFF);
+-
+-        LOG_DEBUG(Service_FS, "Full Path: {}. Category: 0x{:X}. Path: 0x{:X}.", path.DebugStr(),
+-                  high, low);
+-
+-        std::vector<u8> archive_data;
+-        if (high == shared_data_archive) {
+-            if (low == mii_data) {
+-                LOG_WARNING(Service_FS,
+-                            "Mii data file missing. Loading open source replacement from memory");
+-                archive_data = std::vector<u8>(std::begin(MII_DATA), std::end(MII_DATA));
+-            } else if (low == region_manifest) {
+-                LOG_WARNING(
+-                    Service_FS,
+-                    "Country list file missing. Loading open source replacement from memory");
+-                archive_data =
+-                    std::vector<u8>(std::begin(COUNTRY_LIST_DATA), std::end(COUNTRY_LIST_DATA));
+-            } else if (low == shared_font) {
+-                LOG_WARNING(
+-                    Service_FS,
+-                    "Shared Font file missing. Loading open source replacement from memory");
+-                archive_data =
+-                    std::vector<u8>(std::begin(SHARED_FONT_DATA), std::end(SHARED_FONT_DATA));
+-            } else if (low == shared_font_CHN || low == shared_font_KOR || low == shared_font_TWN) {
+-                LOG_ERROR(Service_FS, "CHN/KOR/TWN shared font file missing. Loading open source "
+-                                      "replacement, but text will not display properly");
+-                archive_data =
+-                    std::vector<u8>(std::begin(SHARED_FONT_DATA), std::end(SHARED_FONT_DATA));
+-            }
+-        } else if (high == system_data_archive) {
+-            if (low == ng_word_list) {
+-                LOG_WARNING(
+-                    Service_FS,
+-                    "Bad Word List file missing. Loading open source replacement from memory");
+-                archive_data =
+-                    std::vector<u8>(std::begin(BAD_WORD_LIST_DATA), std::end(BAD_WORD_LIST_DATA));
+-            }
++        // Optional local data, separate from the distributable core.
++        const char* name = nullptr;
++        switch (static_cast<u64>(title_id)) {
++        case 0x0004009B00014002ULL: name = "shared_font.romfs"; break;
++        case 0x0004009B00010402ULL: name = "country_list.romfs"; break;
++        case 0x000400DB00010302ULL: name = "bad_word_list.romfs"; break;
++        default: return ResultNotFound;
+         }
+-
+-        if (!archive_data.empty()) {
+-            u64 romfs_offset = 0;
+-            u64 romfs_size = archive_data.size();
+-            auto delay_generator = std::make_unique<RomFSDelayGenerator>();
+-            return std::make_unique<IVFCFileInMemory>(std::move(archive_data), romfs_offset,
+-                                                      romfs_size, std::move(delay_generator));
++        FileUtil::IOFile local(FileUtil::GetExeDirectory() + "/Local3DS/" + name, "rb");
++        if (!local.IsOpen()) return ResultNotFound;
++        const auto size = local.GetSize();
++        if (!size || size > 2 * 1024 * 1024) return ResultNotFound;
++        std::vector<u8> data(static_cast<std::size_t>(size));
++        if (local.ReadBytes(data.data(), data.size()) == data.size()) {
++            return std::make_unique<IVFCFileInMemory>(std::move(data), 0, size,
++                                                      std::make_unique<RomFSDelayGenerator>());
+         }
+         return ResultNotFound;
+     }
+diff --git a/src/core/hle/service/service.h b/src/core/hle/service/service.h
+index 64df4ea..0cf6315 100644
+--- a/src/core/hle/service/service.h
++++ b/src/core/hle/service/service.h
+@@ -206,7 +206,7 @@ struct ServiceModuleInfo {
+     bool is_online_recommended;
+ };
+ 
+-extern const std::array<ServiceModuleInfo, 41> service_module_map;
++extern const std::array<ServiceModuleInfo, 39> service_module_map;
+ 
+ } // namespace Service
+ 
+diff --git a/src/core/hle/service/service.cpp b/src/core/hle/service/service.cpp
+index 44258df..2fabdb3 100644
+--- a/src/core/hle/service/service.cpp
++++ b/src/core/hle/service/service.cpp
+@@ -33,7 +33,6 @@
+ #include "core/hle/service/gsp/gsp.h"
+ #include "core/hle/service/gsp/gsp_lcd.h"
+ #include "core/hle/service/hid/hid.h"
+-#include "core/hle/service/http/http_c.h"
+ #include "core/hle/service/ir/ir.h"
+ #include "core/hle/service/ldr_ro/ldr_ro.h"
+ #include "core/hle/service/mcu/mcu.h"
+@@ -51,15 +50,15 @@
+ #include "core/hle/service/pxi/pxi.h"
+ #include "core/hle/service/qtm/qtm.h"
+ #include "core/hle/service/service.h"
++#include <stdexcept>
+ #include "core/hle/service/sm/sm.h"
+ #include "core/hle/service/sm/srv.h"
+-#include "core/hle/service/soc/soc_u.h"
+ #include "core/hle/service/ssl/ssl_c.h"
+ #include "core/loader/loader.h"
+ 
+ namespace Service {
+ 
+-const std::array<ServiceModuleInfo, 41> service_module_map{
++const std::array<ServiceModuleInfo, 39> service_module_map{
+     {{"FS", 0x00040130'00001102, FS::InstallInterfaces, false},
+      {"PM", 0x00040130'00001202, PM::InstallInterfaces, false},
+      {"LDR", 0x00040130'00003702, LDR::InstallInterfaces, false},
+@@ -95,8 +94,6 @@ const std::array<ServiceModuleInfo, 41> service_module_map{
+      {"PTM", 0x00040130'00002202, PTM::InstallInterfaces, false},
+      {"QTM", 0x00040130'00004202, QTM::InstallInterfaces, false},
+      {"CSND", 0x00040130'00002702, CSND::InstallInterfaces, false},
+-     {"HTTP", 0x00040130'00002902, HTTP::InstallInterfaces, false},
+-     {"SOC", 0x00040130'00002E02, SOC::InstallInterfaces, false},
+      {"SSL", 0x00040130'00002F02, SSL::InstallInterfaces, false},
+      {"PS", 0x00040130'00003102, PS::InstallInterfaces, false},
+      {"PLGLDR", 0x00040130'00006902, PLGLDR::InstallInterfaces, false},
+@@ -258,6 +255,13 @@ void Init(Core::System& core, u64 loading_titleid, std::vector<u64>& lle_modules
+         // add a extended sleep to the app main thread (if option enabled).
+         core.Kernel().SetAppMainThreadExtendedSleep(true);
+     }
++    // Check the guest service registry on every boot before running a title.
++    for (const char* name : {"soc:U", "http:C"}) {
++        std::shared_ptr<Kernel::ClientPort> port;
++        if (core.ServiceManager().GetServicePort(&port, name) != SM::ResultServiceNotRegistered || port) {
++            throw std::runtime_error("Unexpected network service in offline core");
++        }
++    }
+     LOG_DEBUG(Service, "initialized OK");
+ }
+ 
+diff --git a/src/core/hle/service/ac/ac.cpp b/src/core/hle/service/ac/ac.cpp
+index 6a12090..b3ff846 100644
+--- a/src/core/hle/service/ac/ac.cpp
++++ b/src/core/hle/service/ac/ac.cpp
+@@ -18,7 +18,6 @@
+ #include "core/hle/service/ac/ac.h"
+ #include "core/hle/service/ac/ac_i.h"
+ #include "core/hle/service/ac/ac_u.h"
+-#include "core/hle/service/soc/soc_u.h"
+ #include "core/memory.h"
+ 
+ SERIALIZE_EXPORT_IMPL(Service::AC::Module)
+@@ -48,7 +47,7 @@ void Module::Interface::ConnectAsync(Kernel::HLERequestContext& ctx) {
+     if (ac->connect_event) {
+         ac->connect_event->SetName("AC:connect_event");
+         ac->connect_event->Signal();
+-        ac->ac_connected = true;
++        ac->ac_connected = false;
+     }
+ 
+     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
+@@ -62,7 +61,7 @@ void Module::Interface::GetConnectResult(Kernel::HLERequestContext& ctx) {
+     rp.Skip(2, false); // ProcessId descriptor
+ 
+     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
+-    rb.Push(ResultSuccess);
++    rb.Push(Result(static_cast<ErrorDescription>(302), ErrorModule::AC, ErrorSummary::InvalidState, ErrorLevel::Usage));
+ 
+     LOG_WARNING(Service_AC, "(STUBBED) called");
+ }
+@@ -116,7 +115,7 @@ void Module::Interface::GetStatus(Kernel::HLERequestContext& ctx) {
+ 
+     IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
+     rb.Push(ResultSuccess);
+-    rb.Push<u32>(static_cast<u32>(Status::STATUS_INTERNET));
++    rb.Push<u32>(static_cast<u32>(Status::STATUS_DISCONNECTED));
+ }
+ 
+ void Module::Interface::GetWifiStatus(Kernel::HLERequestContext& ctx) {
+@@ -124,7 +123,7 @@ void Module::Interface::GetWifiStatus(Kernel::HLERequestContext& ctx) {
+ 
+     IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
+     rb.Push(ResultSuccess);
+-    rb.Push<u32>(static_cast<u32>(WifiStatus::STATUS_CONNECTED_SLOT1));
++    rb.Push<u32>(static_cast<u32>(WifiStatus::STATUS_DISCONNECTED));
+ }
+ 
+ void Module::Interface::GetInfraPriority(Kernel::HLERequestContext& ctx) {
+@@ -203,7 +202,7 @@ void Module::Interface::IsConnected(Kernel::HLERequestContext& ctx) {
+ 
+     IPC::RequestBuilder rb = rp.MakeBuilder(2, 0);
+     rb.Push(ResultSuccess);
+-    rb.Push(ac->ac_connected);
++    rb.Push(false);
+ 
+     LOG_DEBUG(Service_AC, "(STUBBED) called unk=0x{:08X} descriptor=0x{:08X} param=0x{:08X}", unk,
+               unk_descriptor, unk_param);
+diff --git a/src/core/hle/service/am/am.cpp b/src/core/hle/service/am/am.cpp
+index 47330e5..3a63489 100644
+--- a/src/core/hle/service/am/am.cpp
++++ b/src/core/hle/service/am/am.cpp
+@@ -9,7 +9,7 @@
+ #include <cryptopp/aes.h>
+ #include <cryptopp/modes.h>
+ #include <fmt/format.h>
+-#include <openssl/rand.h>
++#include "core/hle/service/ssl/ssl_c.h"
+ #include "common/alignment.h"
+ #include "common/archives.h"
+ #include "common/common_paths.h"
+@@ -5694,8 +5694,8 @@ void Module::Interface::ExportTicketWrapped(Kernel::HLERequestContext& ctx) {
+     std::vector<u8> key(0x10);
+     std::vector<u8> iv(0x10);
+ 
+-    RAND_bytes(key.data(), static_cast<int>(key.size()));
+-    RAND_bytes(iv.data(), static_cast<int>(iv.size()));
++    Service::SSL::GenerateRandomData(key);
++    Service::SSL::GenerateRandomData(iv);
+ 
+     CryptoPP::CBC_Mode<CryptoPP::AES>::Encryption e(key.data(), key.size(), iv.data());
+     e.ProcessData(ticket_data.data(), ticket_data.data(), ticket_data.size());
+diff --git a/src/core/hle/service/ssl/ssl_c.cpp b/src/core/hle/service/ssl/ssl_c.cpp
+index c1011bb..15802eb 100644
+--- a/src/core/hle/service/ssl/ssl_c.cpp
++++ b/src/core/hle/service/ssl/ssl_c.cpp
+@@ -2,7 +2,9 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+-#include <openssl/rand.h>
++#include <windows.h>
++#include <bcrypt.h>
++#include <stdexcept>
+ #include "common/archives.h"
+ #include "common/common_types.h"
+ #include "core/core.h"
+@@ -75,7 +77,10 @@ void InstallInterfaces(Core::System& system) {
+ 
+ void GenerateRandomData(std::vector<u8>& out) {
+     // Fill the output buffer with random data.
+-    RAND_bytes(out.data(), static_cast<int>(out.size()));
++    if (out.size() > ULONG_MAX || BCryptGenRandom(nullptr, out.data(), static_cast<ULONG>(out.size()),
++            BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) {
++        throw std::runtime_error("System random generator unavailable");
++    }
+ }
+ 
+ } // namespace Service::SSL
+diff --git a/src/core/nus_download.cpp b/src/core/nus_download.cpp
+index 28442a8..dc1be61 100644
+--- a/src/core/nus_download.cpp
++++ b/src/core/nus_download.cpp
+@@ -2,48 +2,9 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+-#include <memory>
+-#include <httplib.h>
+-#include "common/logging/log.h"
++#include <string>
+ #include "core/nus_download.h"
+ 
+ namespace Core::NUS {
+-
+-std::optional<std::vector<u8>> Download(const std::string& path) {
+-    constexpr auto HOST = "http://nus.cdn.c.shop.nintendowifi.net";
+-
+-    std::unique_ptr<httplib::Client> client = std::make_unique<httplib::Client>(HOST);
+-    if (client == nullptr) {
+-        LOG_ERROR(WebService, "Invalid URL {}{}", HOST, path);
+-        return {};
+-    }
+-
+-    httplib::Request request{
+-        .method = "GET",
+-        .path = path,
+-        // Needed when httplib is included on android
+-        .matches = httplib::Match(),
+-    };
+-
+-    client->set_follow_location(true);
+-    const auto result = client->send(request);
+-    if (!result) {
+-        LOG_ERROR(WebService, "GET to {}{} returned null", HOST, path);
+-        return {};
+-    }
+-
+-    const auto& response = result.value();
+-    if (response.status >= 400) {
+-        LOG_ERROR(WebService, "GET to {}{} returned error status code: {}", HOST, path,
+-                  response.status);
+-        return {};
+-    }
+-    if (!response.headers.contains("content-type")) {
+-        LOG_ERROR(WebService, "GET to {}{} returned no content", HOST, path);
+-        return {};
+-    }
+-
+-    return std::vector<u8>(response.body.begin(), response.body.end());
++std::optional<std::vector<u8>> Download(const std::string&) { return std::nullopt; }
+ }
+-
+-} // namespace Core::NUS
+diff --git a/src/citra_libretro/CMakeLists.txt b/src/citra_libretro/CMakeLists.txt
+index e28f994..c7dec50 100644
+--- a/src/citra_libretro/CMakeLists.txt
++++ b/src/citra_libretro/CMakeLists.txt
+@@ -80,8 +80,8 @@ if(ANDROID)
+   target_link_libraries(citra_libretro PRIVATE log)
+ endif()
+ 
+-if(MINGW)
+-  target_link_libraries(citra_libretro PRIVATE crypt32)
++if(MSVC)
++  target_link_libraries(citra_libretro PRIVATE crypt32 bcrypt)
+ endif()
+ 
+ if(IOS)
+@@ -95,7 +95,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+     CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+   target_link_libraries(citra_libretro PRIVATE "-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/libretro.osx.def")
+ else()
+-  target_link_libraries(citra_libretro PRIVATE "-Wl,-Bsymbolic")
++  set_target_properties(citra_libretro PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+ endif()
+ 
+ add_custom_target(azahar_libretro DEPENDS citra_libretro)
+diff --git a/src/citra_libretro/environment.cpp b/src/citra_libretro/environment.cpp
+index 72aa8d4..fd81923 100644
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -267,7 +267,7 @@ uintptr_t GetFramebuffer() {
+ void retro_get_system_info(struct retro_system_info* info) {
+     memset(info, 0, sizeof(*info));
+     info->library_name = "Azahar";
+-    info->library_version = Common::g_build_fullname;
++    info->library_version = "2127.1.1-rg-offline1";
+     info->need_fullpath = true;
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
+ }
+diff --git a/src/input_common/main.cpp b/src/input_common/main.cpp
+index 5ac1b68..685212b 100644
+--- a/src/input_common/main.cpp
++++ b/src/input_common/main.cpp
+@@ -17,7 +17,6 @@
+ #include "input_common/sdl/sdl.h"
+ #include "input_common/sdl/sdl_impl.h"
+ #include "input_common/touch_from_button.h"
+-#include "input_common/udp/udp.h"
+ 
+ namespace InputCommon {
+ 
+@@ -28,7 +27,6 @@ std::shared_ptr<GCAdapter::Adapter> gcadapter;
+ #endif
+ static std::shared_ptr<Keyboard> keyboard;
+ static std::shared_ptr<MotionEmu> motion_emu;
+-static std::unique_ptr<CemuhookUDP::State> udp;
+ static std::unique_ptr<SDL::State> sdl;
+ 
+ void Init() {
+@@ -50,7 +48,6 @@ void Init() {
+ 
+     sdl = SDL::Init();
+ 
+-    udp = CemuhookUDP::Init();
+ }
+ 
+ void Shutdown() {
+@@ -68,7 +65,6 @@ void Shutdown() {
+     Input::UnregisterFactory<Input::TouchDevice>("emu_window");
+     Input::UnregisterFactory<Input::TouchDevice>("touch_from_button");
+     sdl.reset();
+-    udp.reset();
+ }
+ 
+ std::string ButtonToText(const Common::ParamPackage& param) {
+@@ -201,7 +197,7 @@ std::string GenerateAnalogParamFromKeys(int key_up, int key_down, int key_left,
+ }
+ 
+ Common::ParamPackage GetControllerButtonBinds(const Common::ParamPackage& params, int button) {
+-    const auto native_button{static_cast<Settings::NativeButton::Values>(button)};
++    [[maybe_unused]] const auto native_button{static_cast<Settings::NativeButton::Values>(button)};
+     const auto engine{params.Get("engine", "")};
+ #ifdef HAVE_SDL2
+     if (engine == "sdl") {
+@@ -218,7 +214,7 @@ Common::ParamPackage GetControllerButtonBinds(const Common::ParamPackage& params
+ }
+ 
+ Common::ParamPackage GetControllerAnalogBinds(const Common::ParamPackage& params, int analog) {
+-    const auto native_analog{static_cast<Settings::NativeAnalog::Values>(analog)};
++    [[maybe_unused]] const auto native_analog{static_cast<Settings::NativeAnalog::Values>(analog)};
+     const auto engine{params.Get("engine", "")};
+ #ifdef HAVE_SDL2
+     if (engine == "sdl") {
+@@ -235,10 +231,7 @@ Common::ParamPackage GetControllerAnalogBinds(const Common::ParamPackage& params
+ }
+ 
+ void ReloadInputDevices() {
+-    if (!udp) {
+-        return;
+-    }
+-    udp->ReloadUDPClient();
++    // No network controller in the offline core.
+ }
+ 
+ BatteryState GetSystemBatteryState() {
+diff --git a/src/input_common/CMakeLists.txt b/src/input_common/CMakeLists.txt
+index 1001def..d223daa 100644
+--- a/src/input_common/CMakeLists.txt
++++ b/src/input_common/CMakeLists.txt
+@@ -12,12 +12,6 @@ add_library(input_common STATIC EXCLUDE_FROM_ALL
+     touch_from_button.h
+     sdl/sdl.cpp
+     sdl/sdl.h
+-    udp/client.cpp
+-    udp/client.h
+-    udp/protocol.cpp
+-    udp/protocol.h
+-    udp/udp.cpp
+-    udp/udp.h
+ )
+ 
+ if(ENABLE_SDL2)
+diff --git a/src/network/CMakeLists.txt b/src/network/CMakeLists.txt
+index 5c5789b..4c1340e 100644
+--- a/src/network/CMakeLists.txt
++++ b/src/network/CMakeLists.txt
+@@ -1,32 +1,2 @@
+-add_library(network STATIC EXCLUDE_FROM_ALL
+-    announce_multiplayer_session.cpp
+-    announce_multiplayer_session.h
+-    artic_base/artic_base_client.cpp
+-    artic_base/artic_base_client.h
+-    artic_base/artic_base_common.h
+-    network.cpp
+-    network.h
+-    packet.cpp
+-    packet.h
+-    precompiled_headers.h
+-    room.cpp
+-    room.h
+-    room_member.cpp
+-    room_member.h
+-    socket_manager.cpp
+-    socket_manager.h
+-    verify_user.cpp
+-    verify_user.h
+-)
+-
+-create_target_directory_groups(network)
+-
+-if (ENABLE_WEB_SERVICE)
+-    target_link_libraries(network PRIVATE web_service)
+-endif()
+-
+-target_link_libraries(network PRIVATE citra_common enet Boost::serialization httplib)
+-
+-if (CITRA_USE_PRECOMPILED_HEADERS)
+-    target_precompile_headers(network PRIVATE precompiled_headers.h)
+-endif()
++add_library(network STATIC EXCLUDE_FROM_ALL offline.cpp packet.cpp)
++target_link_libraries(network PRIVATE citra_common Boost::serialization)
+diff --git a/src/network/packet.cpp b/src/network/packet.cpp
+index aab8a2e..57a1f1e 100644
+--- a/src/network/packet.cpp
++++ b/src/network/packet.cpp
+@@ -2,29 +2,13 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+-#ifdef _WIN32
+-#include <winsock2.h>
+-#else
+-#include <arpa/inet.h>
+-#endif
++#include <cstdlib>
+ #include <cstring>
+ #include <string>
+ #include "network/packet.h"
+ 
+ namespace Network {
+ 
+-#ifndef htonll
+-u64 htonll(u64 x) {
+-    return ((1 == htonl(1)) ? (x) : ((uint64_t)htonl((x) & 0xFFFFFFFF) << 32) | htonl((x) >> 32));
+-}
+-#endif
+-
+-#ifndef ntohll
+-u64 ntohll(u64 x) {
+-    return ((1 == ntohl(1)) ? (x) : ((uint64_t)ntohl((x) & 0xFFFFFFFF) << 32) | ntohl((x) >> 32));
+-}
+-#endif
+-
+ void Packet::Append(const void* in_data, std::size_t size_in_bytes) {
+     if (in_data && (size_in_bytes > 0)) {
+         std::size_t start = data.size();
+@@ -87,42 +71,42 @@ Packet& Packet::operator>>(u8& out_data) {
+ Packet& Packet::operator>>(s16& out_data) {
+     s16 value = 0;
+     Read(&value, sizeof(value));
+-    out_data = ntohs(value);
++    out_data = _byteswap_ushort(value);
+     return *this;
+ }
+ 
+ Packet& Packet::operator>>(u16& out_data) {
+     u16 value = 0;
+     Read(&value, sizeof(value));
+-    out_data = ntohs(value);
++    out_data = _byteswap_ushort(value);
+     return *this;
+ }
+ 
+ Packet& Packet::operator>>(s32& out_data) {
+     s32 value = 0;
+     Read(&value, sizeof(value));
+-    out_data = ntohl(value);
++    out_data = _byteswap_ulong(value);
+     return *this;
+ }
+ 
+ Packet& Packet::operator>>(u32& out_data) {
+     u32 value = 0;
+     Read(&value, sizeof(value));
+-    out_data = ntohl(value);
++    out_data = _byteswap_ulong(value);
+     return *this;
+ }
+ 
+ Packet& Packet::operator>>(s64& out_data) {
+     s64 value = 0;
+     Read(&value, sizeof(value));
+-    out_data = ntohll(value);
++    out_data = _byteswap_uint64(value);
+     return *this;
+ }
+ 
+ Packet& Packet::operator>>(u64& out_data) {
+     u64 value = 0;
+     Read(&value, sizeof(value));
+-    out_data = ntohll(value);
++    out_data = _byteswap_uint64(value);
+     return *this;
+ }
+ 
+@@ -186,37 +170,37 @@ Packet& Packet::operator<<(u8 in_data) {
+ }
+ 
+ Packet& Packet::operator<<(s16 in_data) {
+-    s16 toWrite = htons(in_data);
++    s16 toWrite = _byteswap_ushort(in_data);
+     Append(&toWrite, sizeof(toWrite));
+     return *this;
+ }
+ 
+ Packet& Packet::operator<<(u16 in_data) {
+-    u16 toWrite = htons(in_data);
++    u16 toWrite = _byteswap_ushort(in_data);
+     Append(&toWrite, sizeof(toWrite));
+     return *this;
+ }
+ 
+ Packet& Packet::operator<<(s32 in_data) {
+-    s32 toWrite = htonl(in_data);
++    s32 toWrite = _byteswap_ulong(in_data);
+     Append(&toWrite, sizeof(toWrite));
+     return *this;
+ }
+ 
+ Packet& Packet::operator<<(u32 in_data) {
+-    u32 toWrite = htonl(in_data);
++    u32 toWrite = _byteswap_ulong(in_data);
+     Append(&toWrite, sizeof(toWrite));
+     return *this;
+ }
+ 
+ Packet& Packet::operator<<(s64 in_data) {
+-    s64 toWrite = htonll(in_data);
++    s64 toWrite = _byteswap_uint64(in_data);
+     Append(&toWrite, sizeof(toWrite));
+     return *this;
+ }
+ 
+ Packet& Packet::operator<<(u64 in_data) {
+-    u64 toWrite = htonll(in_data);
++    u64 toWrite = _byteswap_uint64(in_data);
+     Append(&toWrite, sizeof(toWrite));
+     return *this;
+ }
+diff --git a/src/core/hle/service/sm/srv.cpp b/src/core/hle/service/sm/srv.cpp
+index b1f35c1..d3d2b21 100644
+--- a/src/core/hle/service/sm/srv.cpp
++++ b/src/core/hle/service/sm/srv.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <tuple>
+ #include <boost/serialization/shared_ptr.hpp>
+ #include <boost/serialization/string.hpp>
+@@ -156,7 +158,15 @@ void SRV::GetServiceHandle(Kernel::HLERequestContext& ctx) {
+     }
+     std::string name(name_buf.data(), name_len);
+ 
+-    // TODO(yuriks): Permission checks go here
++    // Never leave guests waiting for disabled network services.
++    if (name == "soc:U" || name == "http:C") {
++        IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
++        rb.Push(ResultServiceNotRegistered);
++        if (std::getenv("ROMGARDEN_TEST_SERVICES")) {
++            std::fprintf(stderr, "Offline service unavailable: %s\n", name.c_str());
++        }
++        return;
++    }
+ 
+     auto get_handle = std::make_shared<ThreadCallback>(system, name);
+ 

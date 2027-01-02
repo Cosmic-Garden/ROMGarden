@@ -15,6 +15,8 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <algorithm>
+#include <bcrypt.h>
 #include <filesystem>
 
 namespace library {
@@ -72,7 +74,31 @@ QString fileHash(const QString& path) {
     plain(path);
     QFile f(path);
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    check(f.open(QIODevice::ReadOnly) && hash.addData(&f) && f.error() == QFile::NoError);
+    check(f.open(QIODevice::ReadOnly));
+    // Stream large cartridges through Windows' accelerated SHA-256 provider.
+    if (f.size() >= 8*1024*1024) {
+        struct Hasher {
+            BCRYPT_ALG_HANDLE provider{};
+            BCRYPT_HASH_HANDLE handle{};
+            ~Hasher() {
+                if (handle) BCryptDestroyHash(handle);
+                if (provider) BCryptCloseAlgorithmProvider(provider,0);
+            }
+        } h;
+        check(BCryptOpenAlgorithmProvider(&h.provider,BCRYPT_SHA256_ALGORITHM,nullptr,0)>=0 &&
+              BCryptCreateHash(h.provider,&h.handle,nullptr,0,nullptr,0,0)>=0);
+        QByteArray block(1024*1024,Qt::Uninitialized);
+        for (;;) {
+            const auto count = f.read(block.data(),block.size());
+            check(count>=0 && f.error()==QFile::NoError);
+            if (!count) break;
+            check(BCryptHashData(h.handle,reinterpret_cast<PUCHAR>(block.data()),ULONG(count),0)>=0);
+        }
+        unsigned char digest[32];
+        check(BCryptFinishHash(h.handle,digest,sizeof(digest),0)>=0);
+        return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(digest),sizeof(digest)).toHex());
+    }
+    check(hash.addData(&f) && f.error() == QFile::NoError);
     return QString::fromLatin1(hash.result().toHex());
 }
 
@@ -274,7 +300,7 @@ QString moveRemoved(const QDir& root, const QString& id, const QString& file, co
 
 namespace {
 // v0.7.0 stored exactly one loose file or managed folder per UUID.
-Removed inspectSlot(const QDir& root, const QString& slot) {
+Removed inspectSlot(const QDir& root, const QString& slot, bool verifyContent = false) {
     check(validId(slot));
     const QDir bin(root.filePath("Removed"));
     plain(bin.absolutePath());
@@ -295,7 +321,11 @@ Removed inspectSlot(const QDir& root, const QString& slot) {
         result.gameId = game.meta["id"].toString();
         result.title = game.meta["title"].toString();
         result.hash = game.meta["sha256"].toString();
-        check(!result.title.isEmpty() && fileHash(game.romPath()) == result.hash);
+        // Listing only needs the manifest and file metadata. Verify the
+        // cartridge contents before any restore or permanent deletion.
+        check(!result.title.isEmpty() && QFileInfo(game.romPath()).isFile());
+        if (verifyContent) check(fileHash(game.romPath()) == result.hash,
+                                 "Removed ROM changed. Check the files in Removed.");
     } else {
         const QFileInfo rom(path);
         check(rom.isFile() && QStringList{"gb","gbc","gba","nds"}.contains(rom.suffix().toLower()));
@@ -322,7 +352,7 @@ Removed inspectSlot(const QDir& root, const QString& slot) {
 }
 
 void verifyRemoved(const QDir& root, const Removed& item) {
-    check(inspectSlot(root,item.slot) == item,"Removed files changed. Reopen the Recycle Bin.");
+    check(inspectSlot(root,item.slot,true) == item,"Removed files changed. Reopen the Recycle Bin.");
     if (!item.gameId.isEmpty()) {
         auto lock = root.filePath("Removed/"+item.slot+"/"+item.name+"/game.lock");
         if (QFileInfo::exists(lock)) GameLock busy(QFileInfo(lock).dir().filesystemAbsolutePath(),true);
@@ -370,7 +400,9 @@ void purgeRemoved(const QDir& root, const QList<Removed>& items) {
         check(!item.readOnly,"Selection contains read-only files. Nothing was deleted.");
     }
     for (const auto& item : items) {
-        verifyRemoved(root,item);
+        // A single selection was just verified. Recheck batches because
+        // earlier deletions may have taken time.
+        if (items.size()>1) verifyRemoved(root,item);
         const QDir slot(root.filePath("Removed/"+item.slot));
         const auto top = storagePath(slot.filePath(item.name).toStdWString());
         // Hold the same exclusive lock as a ROM update until the active ROM
@@ -392,9 +424,32 @@ void purgeRemoved(const QDir& root, const QList<Removed>& items) {
     }
 }
 
+bool is3ds(const QString& path) {
+    const auto ext = QFileInfo(path).suffix().toLower();
+    return ext == "3dsx" || ext == "cci" || ext == "3ds";
+}
+
+bool has3dsPreview() {
+    const QDir app(QCoreApplication::applicationDirPath());
+    return QFileInfo(app,"ROMGarden.3DS.exe").isFile() && QFileInfo(app,"azahar_libretro.dll").isFile();
+}
+
 Rom inspect(const QString& path, const QString& patchPath) {
     QFileInfo info(path);
     auto type = info.suffix().toUpper();
+    if (is3ds(path)) {
+        check(has3dsPreview(), "Install the complete ROMGarden package to import a 3DS game.");
+        check(patchPath.isEmpty(), "3DS patching is not supported.");
+        plain(path);
+        QFile input(path);
+        check(info.isFile() && info.size() <= 8LL*1024*1024*1024 && input.open(QIODevice::ReadOnly),
+              "Choose a readable 3DS image up to 8 GiB.");
+        const auto header = input.read(512);
+        check(type == "3DSX" ? header.size() >= 32 && header.startsWith("3DSX")
+                             : header.size() == 512 && header.mid(256,4) == "NCSD",
+              "Choose a .3dsx homebrew file or a decrypted .cci or .3ds cartridge image.");
+        return {{},info.fileName(),fileHash(path),"3DS",0,info.absoluteFilePath(),info.size()};
+    }
     const bool ds = type == "NDS";
     check(ds || type == "GB" || type == "GBC" || type == "GBA", "Choose a GB, GBC, GBA or NDS ROM.");
     auto bytes = read(path,ds ? patch::dsLimit : patch::limit);
@@ -419,19 +474,93 @@ Rom inspect(const QString& path, const QString& patchPath) {
     return {bytes, info.fileName(), digest(bytes), type, capacity};
 }
 
+Rom inspectMod(const QString& source, const QString& folder) {
+    const auto type = QFileInfo(source).suffix().toLower();
+    check(type == "3ds" || type == "cci", "Choose a decrypted .3ds or .cci cartridge for this mod.");
+    plain(source);
+    QFile cartridge(source);
+    check(cartridge.open(QIODevice::ReadOnly) && cartridge.seek(256) && cartridge.read(4) == "NCSD"
+          && cartridge.seek(264), "Invalid cartridge header.");
+    auto id = cartridge.read(8);
+    std::reverse(id.begin(),id.end());
+    const auto title = QString::fromLatin1(id.toHex()).toUpper();
+    check(title.size() == 16 && title.startsWith("00040000"), "Missing 3DS application title ID.");
+
+    QDir dir(folder);
+    plain(dir.absolutePath());
+    for (const auto name : {"luma","titles","mods"}) {
+        if (dir.exists(name)) {
+            plain(dir.filePath(name));
+            check(dir.cd(name));
+        }
+    }
+    if (dir.exists(title)) {
+        plain(dir.filePath(title));
+        check(dir.cd(title));
+    }
+    check(!dir.dirName().compare(title,Qt::CaseInsensitive),
+          "No matching title ID. Choose one extracted variant containing luma/titles or the game's title ID folder.");
+    Mod mod{dir.absolutePath(),title};
+    if (dir.exists("romfs")) {
+        auto files = inventory(QDir(dir.filePath("romfs")));
+        for (auto it = files.begin(); it != files.end(); ++it)
+            mod.files.insert("romfs/"+it.key(),it.value());
+    }
+    if (dir.exists("code.ips")) {
+        const auto patch = read(dir.filePath("code.ips"),64*1024*1024);
+        check(patch.startsWith("PATCH") && patch.endsWith("EOF") && patch.size()>8,
+              "Invalid code.ips. Choose the original extracted mod folder.");
+        mod.files.insert("code.ips",digest(patch));
+    }
+    check(!dir.exists("code.bin") && !dir.exists("exefs") && !dir.exists("exheader.bin"),
+          "This mod requires unsupported executable replacements.");
+    check(!mod.files.isEmpty(), "This folder has no romfs files or code.ips.");
+    for (const auto& key : mod.files.keys()) mod.bytes += QFileInfo(dir.filePath(key)).size();
+    auto rom = inspect(source);
+    rom.mod = mod;
+    return rom;
+}
+
 Entry importRom(const QDir& root, const Rom& rom, const QString& title,
                 const QString& cover, bool copyProgress, const QString& icon) {
-    check(!title.trimmed().isEmpty() && simple(rom.file) && digest(rom.data) == rom.sha);
+    const bool streamed = rom.platform == "3DS";
+    check(!title.trimmed().isEmpty() && simple(rom.file));
+    if (streamed) {
+        check(!copyProgress && is3ds(rom.file) && QFileInfo(rom.source).size() == rom.sourceSize);
+        plain(rom.source);
+    } else check(digest(rom.data) == rom.sha);
     auto library = subdir(root,"Library");
     auto id = uuid();
     auto label = title.trimmed().left(42).replace(QRegularExpression("[^a-zA-Z0-9 _-]"),"_");
+    // Azahar builds a long SD card tree under the managed directory.
+    // Preserve the full display title in game.json.
+    if (streamed) label.truncate(18);
     QString name = label + " - " + id.left(8);
     QTemporaryDir temp(library.filePath(".import-XXXXXX"));
     check(temp.isValid());
     Entry game{QDir(temp.path()),{{"format",1},{"id",id},{"revision",uuid()},
         {"title",title.trimmed()},{"rom",rom.file},{"sha256",rom.sha},{"history",QJsonArray{}}}};
     check(game.dir.mkpath("Game/"+game.revision()));
-    verified(game.romPath(),rom.data);
+    if (streamed) {
+        check(QFile::copy(rom.source,game.romPath()), "Could not copy the 3DS game. Check free space.");
+        check(fileHash(game.romPath()) == rom.sha, "3DS copy verification failed. Import cancelled.");
+        if (!rom.mod.folder.isEmpty()) {
+            const auto& mod = rom.mod;
+            check(QRegularExpression("^00040000[0-9A-F]{8}$").match(mod.titleId).hasMatch());
+            QDir dest(game.dir.filePath("Azahar/load/mods/"+mod.titleId));
+            QDir source(mod.folder);
+            for (auto it = mod.files.begin(); it != mod.files.end(); ++it) {
+                const auto key = it.key();
+                check((key == "code.ips" || key.startsWith("romfs/")) && QDir::cleanPath(key) == key
+                      && !key.contains(':') && !key.contains(QChar(92)));
+                plain(source.filePath(key));
+                check(dest.mkpath(QFileInfo(key).path()) && QFile::copy(source.filePath(key),dest.filePath(key)),
+                      "Could not copy mod files. Check permissions and free space.");
+            }
+            check(inventory(dest) == mod.files, "Mod files changed. Installation cancelled.");
+            game.meta["modTitleId"] = mod.titleId;
+        }
+    } else verified(game.romPath(),rom.data);
     copyArtwork(game,cover,"cover");
     copyArtwork(game,icon,"icon");
     if (copyProgress) {
@@ -448,6 +577,7 @@ Entry importRom(const QDir& root, const Rom& rom, const QString& title,
 }
 
 Entry update(const Entry& game, const Rom& rom) {
+    check(!is3ds(game.romPath()), "3DS game replacement is unavailable in this preview.");
     GameLock lock(game.dir.filesystemAbsolutePath(),true);
     current(game);
     check(QFileInfo(game.romPath()).suffix().toUpper() == rom.platform, "Choose the same platform.");

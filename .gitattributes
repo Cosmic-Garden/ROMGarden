@@ -1,0 +1,2 @@
+cmake/azahar/*.patch text eol=lf -whitespace
+cmake/azahar/*.cpp text eol=lf

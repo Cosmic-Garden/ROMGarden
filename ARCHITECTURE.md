@@ -30,6 +30,8 @@ In v0.3.0 settings opens on the leftmost Saves tab. A profile switch requires a 
 
 ## Visual direction
 
+Future idea: a custom ROMGarden mouse cursor. Decide its appearance and scope in a later milestone.
+
 The library executable, window and tray share a mint pixel sprout with a gold star. The standalone Player executable uses a cartridge with the same sprout. The checked-in Windows icons can be regenerated with `python assets/icons.py`. Normal builds use the ICO files directly.
 
 In v0.8.0 managed game.json stores optional relative cover and icon filenames. Loose ROMs can use a matching .icon.png and PNG or JPEG cover. As of v1.1.0, grid and list thumbnails use the cover. Running games and new shortcuts use the icon. Each falls back independently to a sprout. The Player resolves local files independently with Windows GDI+ and caches shortcut icons by rendered pixels. Changing artwork leaves existing links and previous image copies intact.
@@ -68,7 +70,8 @@ In v0.5.0 each portable directory has one library window per Windows session. Re
 
 1. Resolve a game ID and profile. Play boots the original title screen by default. Resume explicitly loads a compatible previous state. Allow a configurable preference. Create a default profile on first play and remember the last selection.
 2. Pass stable IDs and launch mode to Player. A desktop shortcut invokes Player directly with a game-specific name and icon. Player uses the same settings and saves without needing the launcher open. Moving a portable install may require regenerating shortcuts.
-3. Player locks the profile, loads the core and opens a game-named window with its own icon. Signal readiness only after the game loads. Keep the library visible if startup fails.
+3. Player locks the profile, loads the core and opens a game-named window with its own icon. Signal readiness only after the game loads. Restore the library if startup fails.
+   For every platform the launcher blocks library input while the player initializes. Keep the library window available to transfer Windows foreground activation to the tracked player. Respect a switch to another application. Hide on the first frame when hide-on-play is enabled and the tray is available.
 4. By default hide the launcher to the tray after success, suspend unnecessary rendering and restore it after the last launcher-started game exits. Both behaviours are configurable. Allow manual tray restore. Report crashes. Closing the launcher must leave games running. Shortcut launches should never open the library unexpectedly.
 5. Proposed implementation uses local process handles and a readiness signal. Record sessions independently so the launcher can reconcile after a direct launch or restart. No background service required. Allow different profiles concurrently. Prevent simultaneous writes to one profile and block ROM changes while it is running.
 
@@ -91,7 +94,7 @@ Use SDL3 gamepad mapping and separate gameplay inputs from player hotkeys. Allow
 | L / R | L1 / R1 |
 | Start / Select | Options / Create |
 | Speedup / Overlay | L3 / Touchpad tap |
-| Exit Player | Hold touchpad for one second and confirm. L2 is free during gameplay. |
+| Exit Player | Hold touchpad for two seconds and confirm in v1.3.0. L2 is free during gameplay. |
 | Library | L2 imports, R3 opens screenshots for the selected game, and holding the touchpad for two seconds exits. |
 
 In v1.2.2, select prompts and bindings by SDL controller family. Use the tray layout override when detection is inaccurate. Without a touchpad, combine Back and Start for settings and exit. Leave the right trigger available for sorting. On focus loss ignore keyboard and controller input and clear held actions. Proposed defaults keep gameplay and audio running when unfocused and pause/mute when minimized. Make these configurable. On active controller disconnect pause by default, notify, recognize reconnection and wait for manual resume. Allow keyboard takeover.
@@ -160,6 +163,26 @@ From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Play
 | v1.0.0 | Publish a stable portable Windows x64 build. |
 | v1.1.0 | Offline Nintendo DS gameplay with the melonDS DS 1.4.0 Libretro core. |
 | v1.2.0 | Per-game DS layouts, screen swap, simulated microphone, Action Replay and patch support. |
+| v1.3.0 | Package offline 3DS playback using a modified Azahar Libretro core. Provision replacement data locally, outside the ZIP. Install extracted, title-matched LayeredFS mods as independent entries. Each profile has its own overlay and saves. |
+
+The 3DS probe is excluded from normal builds and packaging. Its adapter passes
+a full path to the core and requests OpenGL 4.3 with an isolated framebuffer.
+Software XRGB8888 remains available if the graphics context cannot be created.
+Both paths split the native stacked frame into stacked, side by side,
+large + small or single-screen layouts. Map touch to the displayed lower screen. The 3DS
+pause menu shares theme colours and controller symbols with the Player. Azahar writes a filesystem under a separate
+profile directory. Do not use the cartridge RAM save path for these files.
+The separate preview library imports managed 3DS copies only when the preview
+executable and core are installed together. Keep the original Azahar storage at the entry root for profile 1 and use
+P2 through P9 for additional profiles. Restart the core under the same game
+lock on profile changes. Keep states, thumbnails and history per profile.
+The preview stores input assignments and screen preferences in Config/3ds.json. Disable ROM
+updates, rollback and patching for 3DS until recovery covers this storage.
+Build Azahar from pinned unified source with the [offline patch](cmake/azahar/).
+Do not fall back to the stock binary. Keep the distinct state version and ship
+corresponding source and notices with the local preview. See the
+[3DS release audit](docs/3DS_AUDIT.md) before any public distribution. Evaluate
+mod overlays only after confirming that the corresponding base game works.
 
 In v1.2.0 the core and screenshots retain the native stacked frame. SDL draws separate source rectangles and maps mouse input back to the lower screen. Controller coordinates stay in native space. Each game's data directory holds screens.json across profiles and managed updates. The Player uses melonDS's built-in blow simulation and submits each Action Replay group as one program. The library raises the ROM patch limit to 512 MiB only for DS.
 
