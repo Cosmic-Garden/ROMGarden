@@ -497,6 +497,13 @@ void Catalog::favourite(const QString& id) {
     else rebuild();
 }
 
+QStringList Catalog::matchingGames(const QString& hash) const {
+    QStringList ids;
+    for (const auto& id : hashes.keys(hash))
+        if (id.startsWith("game:") && library::is3ds(paths.value(id))) ids.append(id);
+    return ids;
+}
+
 QString Catalog::duplicate(const QString& title, const QString& hash, const QString& ignore) const {
     bool sameTitle = false, sameContent = false;
     QSqlQuery q(db);

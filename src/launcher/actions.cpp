@@ -183,7 +183,37 @@ bool Actions::importOne(const QString& source, const QString& patch) {
     return true;
 }
 
-bool Actions::installMod(const QString& source) {
+namespace {
+library::Entry card(const QString& file,const QString& id) {
+    auto dir=QFileInfo(file).dir();
+    if (!dir.cdUp() || !dir.cdUp()) throw std::runtime_error("Invalid game folder.");
+    auto game=library::load(dir);
+    if ("game:"+game.meta["id"].toString()!=id || game.romPath()!=file)
+        throw std::runtime_error("Game changed. Refresh the library.");
+    return game;
+}
+}
+
+QVariantList Actions::modChoices(const QString& id) const {
+    QVariantList rows;
+    try {
+        const auto game=card(catalog.path(id),id);
+        const auto variants=game.meta["variants"].toObject();
+        if (variants.contains("base"))
+            rows.append(QVariant(QVariantList{"Restore original","switch:base"}));
+        for (auto it=variants.begin();it!=variants.end();++it) {
+            if (it.key()=="base") continue;
+            auto variant=it.value().toObject();
+            auto label=variant["removed"].toBool() ? "Restore: " : "Enable: ";
+            rows.append(QVariant(QVariantList{label+variant["title"].toString(),"switch:"+it.key()}));
+        }
+        rows.append(QVariant(QVariantList{"Install 3DS mod","mod"}));
+        if (variants.contains("base")) rows.append(QVariant(QVariantList{"Remove active mod","removeMod"}));
+    } catch (const std::exception&) { return {}; }
+    return rows;
+}
+
+bool Actions::installMod(const QString& source, QString id) {
     if (source.isEmpty()) return false;
     const auto folder = QFileDialog::getExistingDirectory(nullptr,
         "Choose extracted 3DS mod variant (luma/titles or title ID folder)",{},QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
@@ -191,10 +221,22 @@ bool Actions::installMod(const QString& source) {
     auto rom = importStep("Checking cartridge and mod files...",[source,folder] {
         return library::inspectMod(source,folder);
     });
+    if (id.isEmpty()) {
+        auto matches=catalog.matchingGames(rom.sha);
+        if (matches.size()>1) throw std::runtime_error("Multiple matching games. Use Manage mods on the original card.");
+        if (!matches.isEmpty()) id=matches.first();
+    }
     auto title = titleFor(QFileInfo(source).completeBaseName()+" - "+QDir(folder).dirName());
     if (title.isEmpty()) return false;
+    if (!id.isEmpty()) {
+        auto game=card(catalog.path(id),id);
+        if (!confirm("Install 3DS mod",QString("Activate %1 on %2?\n\n%3 of mod files. The cartridge stays in place. This mod starts with separate saves.").arg(
+            title,game.meta["title"].toString(),QLocale().formattedDataSize(rom.mod.bytes)))) return false;
+        importStep("Installing mod...",[game,rom,title]{ library::attachMod(game,rom,title); });
+        return catalog.rebuild();
+    }
     auto message = QString("%1\nBase game: %2\nMod folder: %3\nTitle ID: %4\n%5 files, %6 including the game copy\n\n"
-                           "Create a separate game with fresh saves? The original game and progress will stay unchanged.")
+                           "Import the original cartridge once and activate this mod with separate saves?")
         .arg(title,rom.file,QDir(folder).dirName(),rom.mod.titleId,QString::number(rom.mod.files.size()),
              QLocale().formattedDataSize(rom.sourceSize+rom.mod.bytes));
     const auto warning = catalog.duplicate(title,rom.sha);
@@ -219,7 +261,7 @@ bool Actions::manage(const QString& action, const QString& id) {
             throw std::runtime_error("Game moved to Removed. Refresh the library to update the index.");
         return true;
     }
-    if (action == "mod") return installMod(file);
+    if (action == "mod") return installMod(file,id);
     if (action == "import") return importOne(file,{});
     auto screenshots = [](const QString& data) {
         const auto folder = QDir(data).filePath("Screenshots");
@@ -244,6 +286,12 @@ bool Actions::manage(const QString& action, const QString& id) {
     auto game = library::load(dir);
     if ("game:"+game.meta["id"].toString() != id || QDir::cleanPath(file) != QDir::cleanPath(game.romPath()))
         throw std::runtime_error("Game changed. Refresh the library.");
+    if (action.startsWith("switch:") || action=="removeMod") {
+        const bool remove = action=="removeMod";
+        if (remove && !confirm("Remove active mod","Restore the original game? The mod and its progress will be archived on this card for recovery.")) return false;
+        library::selectVariant(game,remove ? QStringLiteral("base") : action.mid(7),remove);
+        return catalog.rebuild();
+    }
     if (action == "screenshots") return screenshots(game.dataPath());
     auto title = game.meta["title"].toString();
     if (library::is3ds(file) && (action == "rollback" || action == "update" || action == "patch"))

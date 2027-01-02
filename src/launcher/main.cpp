@@ -295,11 +295,40 @@ int main(int argc, char** argv) {
                 }
                 auto modified = library::inspectMod(file,variant);
                 const auto installed = library::importRom(QDir(sandbox.path()),modified,"Modified",{},false);
-                const auto installedPath = "Azahar/load/mods/"+titleId;
+                const auto modKey=installed.meta["variant"].toString();
+                const auto installedPath = "M/"+modKey+"/Azahar/load/mods/"+titleId;
                 if (modified.mod.files.size()!=2 || installed.meta["modTitleId"]!=titleId ||
                     !installed.dir.exists(installedPath+"/romfs/a/0/1") ||
                     !installed.dir.exists(installedPath+"/code.ips") ||
                     !put(folder+"/romfs/a/0/1","changed")) { app.exit(32); return; }
+                const auto modData=installed.dataPath();
+                library::selectVariant(installed,"base");
+                auto original=library::load(installed.dir);
+                if (original.dataPath()==modData || original.romPath()!=installed.romPath() ||
+                    original.meta.contains("modTitleId")) { app.exit(36); return; }
+                library::selectVariant(original,modKey);
+                auto enabled=library::load(installed.dir);
+                if (enabled.dataPath()!=modData || !QDir().mkpath(modData) ||
+                    !put(modData+"/progress","saved")) { app.exit(37); return; }
+                library::selectVariant(enabled,"base",true);
+                auto archived=library::load(installed.dir);
+                if (!archived.meta["variants"].toObject()[modKey].toObject()["removed"].toBool())
+                    { app.exit(38); return; }
+                library::selectVariant(archived,modKey);
+                if (!put(folder+"/romfs/a/0/1","original")) { app.exit(39); return; }
+                library::attachMod(library::load(installed.dir),modified,"Second mod");
+                auto second=library::load(installed.dir);
+                if (second.dataPath()==modData || second.romPath()!=installed.romPath()) { app.exit(40); return; }
+                library::selectVariant(second,modKey);
+                if (!QFileInfo::exists(library::load(installed.dir).dataPath()+"/progress") ||
+                    !put(folder+"/romfs/a/0/1","changed")) { app.exit(41); return; }
+                Catalog testCatalog(sandbox.path());
+                Actions testActions(testCatalog,sandbox.path());
+                const auto cardId="game:"+installed.meta["id"].toString();
+                if (!testCatalog.rebuild() || testActions.modChoices(cardId).size()!=4 ||
+                    !testActions.run("switch:base",cardId,{}) || testCatalog.games().size()!=1 ||
+                    !testActions.run("switch:"+modKey,cardId,{}) ||
+                    testCatalog.games().first().toMap()["title"]!="Modified") { app.exit(42); return; }
                 try {
                     library::importRom(QDir(sandbox.path()),modified,"Changed",{},false);
                     app.exit(33); return;
