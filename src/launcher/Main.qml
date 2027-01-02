@@ -102,7 +102,10 @@ Rectangle {
         if (ms < 60000) return Math.floor(ms/1000) + "s"
         return playTime(Math.floor(ms/60000))
     }
+    property var modMenu: null
+    property int modPage: 0
     function back() {
+        if (modMenu) { modMenu = null; choice = 3; return }
         if (artwork) { artwork = false; choice = Math.max(0,commands.findIndex(item => item[1] === "art")) }
         else dismiss()
     }
@@ -113,15 +116,27 @@ Rectangle {
     function dismiss() { removalId = ""; details = false; importing = false }
     property int choice: 0
     property bool managed: !!game && game.source === "Managed"
-    property var commands: removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
+    property var commands: modMenu ? modMenu.slice(modPage*7,modPage*7+7).concat(
+        modMenu.length > 7 ? [["Next page","modPage"]] : []) : removing ? [["Cancel","cancel"],["Move to Removed","remove"]] :
         importing ? [["Import ROM","import"],["Apply patch to a base ROM","patched"],["Scan folder","folder"]].concat(catalog.has3dsPreview() ? [["Install 3DS mod","mod"]] : []) :
-        managed && game.platform === "3DS" ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Install 3DS mod","mod"],
+        managed && game.platform === "3DS" ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Manage mods","mods"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]] :
         managed ? [["Play","play"],["Play history","history"],["Show active ROM","show"],["Update ROM","update"],["Apply patch","patch"],["Roll back","rollback"],
                    ["Rename","rename"],["Artwork","art"],["Toggle favourite","star"],["Remove from library","askRemove"]]
                    :
                   [["Play","play"],["Play history","history"],["Import a managed copy","import"],["Show ROM","show"],["Toggle favourite","star"],["Remove from library","askRemove"]]
     function perform(action, url) {
+        if (action === "mods") {
+            modPage = 0
+            modMenu = actions.modChoices(game.id)
+            choice = 0
+            return
+        }
+        if (action === "modPage") {
+            modPage = (modPage+1)%Math.ceil(modMenu.length/7)
+            choice = 0
+            return
+        }
         if (action === "history") {
             history = catalog.history(game.id)
             recent.currentIndex = 0
@@ -148,7 +163,7 @@ Rectangle {
         }
         root.forceActiveFocus()
     }
-    onDetailsChanged: { choice = 0; if (!details) { history = null; removalId = ""; artwork = false } }
+    onDetailsChanged: { choice = 0; if (!details) { modMenu = null; history = null; removalId = ""; artwork = false } }
     onGameChanged: if (removing && (!game || game.id !== removalId)) dismiss()
     onImportingChanged: choice = 0
     readonly property var systems: catalog.has3dsPreview() ? ["All platforms", "GB", "GBC", "GBA", "NDS", "3DS"] : ["All platforms", "GB", "GBC", "GBA", "NDS"]
@@ -1724,7 +1739,8 @@ Rectangle {
                 x: 24; y: 57; width: parent.width-48; color: root.quiet
                 wrapMode: Text.Wrap; maximumLineCount: 3
                 text: root.removing && root.game ? root.game.title + "\n" + (root.managed ?
-                    "The game, saves and backups will move to the Recycle Bin." :
+                    (root.game.platform === "3DS" ? "The original, all mods and their saves will move to the Recycle Bin." :
+                    "The game, saves and backups will move to the Recycle Bin.") :
                     "The ROM will move to the Recycle Bin. Saves stay in Data.") :
                     "Import a copy, apply a patch or scan a folder. Your original files stay where they are."
             }
@@ -1745,14 +1761,14 @@ Rectangle {
                         color: selected ? (removal ? warning : root.colors.selection) : root.colors.panel
                         width: gameSheet.actionWidth; height: gameSheet.step-4
                         selected: root.choice === index
-                        removal: action === "askRemove" || action === "remove"
+                        removal: action === "askRemove" || action === "remove" || action === "removeMod"
                         onHovered: root.choice = index
                         onClicked: root.perform(action)
                         border.width: selected ? 1 : 0
                         border.color: removal ? root.colors.danger : root.mint
                         ActionIcon {
                             anchors.verticalCenter: parent.verticalCenter; x: 14
-                            kind: command.action
+                            kind: root.modMenu || command.action === "mods" ? "mod" : command.action
                             ink: command.removal ? root.colors.danger : kind === "star" ? root.colors.highlight :
                                 command.selected ? root.mint : root.colors.info
                         }
@@ -1760,6 +1776,7 @@ Rectangle {
                             x: 50; anchors.verticalCenter: parent.verticalCenter
                             font.weight: command.selected ? Font.DemiBold : Font.Normal
                             color: command.removal ? root.colors.danger : command.selected ? root.mint : root.colors.text
+                            width: parent.width-140; elide: Text.ElideRight
                             text: command.title
                         }
                         Prompt {

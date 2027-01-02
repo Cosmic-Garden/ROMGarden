@@ -33,6 +33,7 @@ public:
     Q_INVOKABLE void favourite(const QString& id);
     QString path(const QString& id) const { return paths.value(id); }
     QString contentHash(const QString& id) const { return hashes.value(id); }
+    QStringList matchingGames(const QString& hash) const;
     QString duplicate(const QString& title, const QString& hash, const QString& ignore = {}) const;
 signals:
     void changed();

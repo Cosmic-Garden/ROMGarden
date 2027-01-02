@@ -32,6 +32,8 @@ bool has3dsPreview();
 Rom inspect(const QString& path, const QString& patch = {});
 Rom inspectMod(const QString& source, const QString& folder);
 Entry load(const QDir& dir);
+void attachMod(const Entry& game, const Rom& rom, const QString& title);
+void selectVariant(const Entry& game, const QString& key, bool removeActive = false);
 QString moveRemoved(const QDir& root, const QString& id, const QString& file, const QString& hash);
 struct Removed {
     QString slot, name, title, gameId, hash;

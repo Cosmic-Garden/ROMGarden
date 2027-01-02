@@ -241,7 +241,13 @@ QString Entry::romPath() const {
 QString Entry::dataPath() const {
     auto sha = meta["sha256"].toString();
     check(QRegularExpression("^[0-9a-f]{64}$").match(sha).hasMatch());
-    return version().filePath("Data/"+sha);
+    auto key = meta["variant"].toString();
+    if (key.isEmpty()) return version().filePath("Data/"+sha);
+    check(QRegularExpression("^[0-9a-f]{8}$").match(key).hasMatch() && meta.contains("modTitleId"),
+          "Invalid 3DS variant.");
+    plain(dir.filePath("M"));
+    plain(dir.filePath("M/"+key));
+    return dir.filePath("M/"+key+"/Data/"+sha);
 }
 
 Entry load(const QDir& dir) {
@@ -252,7 +258,8 @@ Entry load(const QDir& dir) {
     plain(dir.filePath("Game"));
     plain(game.version().absolutePath());
     plain(game.romPath());
-    if (game.version().exists("Data")) plain(game.version().filePath("Data"));
+    auto dataParent = QFileInfo(game.dataPath()).absolutePath();
+    if (QFileInfo::exists(dataParent)) plain(dataParent);
     if (QFileInfo::exists(game.dataPath())) plain(game.dataPath());
     return game;
 }
@@ -521,6 +528,79 @@ Rom inspectMod(const QString& source, const QString& folder) {
     return rom;
 }
 
+namespace {
+// Only the active variant's presentation is projected onto the library card.
+// Save roots never move when the manifest switches between variants.
+void activate(Entry& game, const QString& key, QJsonObject target, bool archive = false) {
+    const auto active = game.meta.value("variant").toString("base");
+    auto variants = game.meta.value("variants").toObject();
+    check(active != key && !target["title"].toString().trimmed().isEmpty(), "Invalid mod selection.");
+    check(active != "base" || !game.meta.contains("modTitleId"),
+          "This older standalone mod has no original profile. Choose the original game's card.");
+    QJsonObject previous;
+    for (auto field : {"title","cover","icon","modTitleId"}) {
+        if (game.meta.contains(field)) previous[field] = game.meta.take(field);
+        if (target.contains(field)) game.meta[field] = target[field];
+    }
+    if (archive) previous["removed"] = true;
+    variants.insert(active,previous);
+    variants.remove(key);
+    game.meta["variants"] = variants;
+    if (key=="base") game.meta.remove("variant");
+    else game.meta["variant"] = key;
+}
+
+void stageMod(Entry& game, const Mod& mod, const QString& title) {
+    check(!mod.files.isEmpty() && !title.trimmed().isEmpty());
+    auto mods = subdir(game.dir,"M");
+    auto id = uuid().left(8);
+    check(!game.meta["variants"].toObject().contains(id) && !mods.exists(id));
+    QTemporaryDir stage(mods.filePath(".stage-XXXXXX"));
+    check(stage.isValid());
+    check(QRegularExpression("^00040000[0-9A-F]{8}$").match(mod.titleId).hasMatch());
+    QDir dest(stage.filePath("Azahar/load/mods/"+mod.titleId));
+    QDir source(mod.folder);
+    for (auto it = mod.files.begin(); it != mod.files.end(); ++it) {
+        const auto key = it.key();
+        check((key == "code.ips" || key.startsWith("romfs/")) && QDir::cleanPath(key) == key
+              && !key.contains(':') && !key.contains(QChar(92)));
+        plain(source.filePath(key));
+        check(dest.mkpath(QFileInfo(key).path()) && QFile::copy(source.filePath(key),dest.filePath(key)),
+              "Could not copy mod files. Check permissions and free space.");
+    }
+    check(inventory(dest) == mod.files, "Mod files changed. Installation cancelled.");
+    activate(game,id,{{"title",title.trimmed()},{"modTitleId",mod.titleId}});
+    check(mods.rename(stage.path(),id),"Cannot publish the mod folder.");
+    stage.setAutoRemove(false);
+}
+}
+
+void attachMod(const Entry& game, const Rom& rom, const QString& title) {
+    GameLock lock(game.dir.filesystemAbsolutePath(),true);
+    current(game);
+    check(rom.platform=="3DS" && game.meta["sha256"].toString()==rom.sha &&
+          fileHash(game.romPath())==rom.sha, "Cartridge changed. Refresh the library.");
+    auto next=game;
+    stageMod(next,rom.mod,title);
+    publish(next);
+}
+
+void selectVariant(const Entry& game, const QString& key, bool removeActive) {
+    GameLock lock(game.dir.filesystemAbsolutePath(),true);
+    current(game);
+    auto next=game;
+    const auto option=game.meta["variants"].toObject().value(key).toObject();
+    check(!option.isEmpty() && (!removeActive || key=="base"),"Unknown game variant.");
+    activate(next,key,option,removeActive);
+    if (key!="base") {
+        next.dataPath(); // validates the storage key and rejects linked variant roots
+        const auto titleId=next.meta["modTitleId"].toString();
+        check(QRegularExpression("^00040000[0-9A-F]{8}$").match(titleId).hasMatch());
+        plain(next.dir.filePath("M/"+key+"/Azahar/load/mods/"+titleId));
+    }
+    publish(next);
+}
+
 Entry importRom(const QDir& root, const Rom& rom, const QString& title,
                 const QString& cover, bool copyProgress, const QString& icon) {
     const bool streamed = rom.platform == "3DS";
@@ -545,20 +625,8 @@ Entry importRom(const QDir& root, const Rom& rom, const QString& title,
         check(QFile::copy(rom.source,game.romPath()), "Could not copy the 3DS game. Check free space.");
         check(fileHash(game.romPath()) == rom.sha, "3DS copy verification failed. Import cancelled.");
         if (!rom.mod.folder.isEmpty()) {
-            const auto& mod = rom.mod;
-            check(QRegularExpression("^00040000[0-9A-F]{8}$").match(mod.titleId).hasMatch());
-            QDir dest(game.dir.filePath("Azahar/load/mods/"+mod.titleId));
-            QDir source(mod.folder);
-            for (auto it = mod.files.begin(); it != mod.files.end(); ++it) {
-                const auto key = it.key();
-                check((key == "code.ips" || key.startsWith("romfs/")) && QDir::cleanPath(key) == key
-                      && !key.contains(':') && !key.contains(QChar(92)));
-                plain(source.filePath(key));
-                check(dest.mkpath(QFileInfo(key).path()) && QFile::copy(source.filePath(key),dest.filePath(key)),
-                      "Could not copy mod files. Check permissions and free space.");
-            }
-            check(inventory(dest) == mod.files, "Mod files changed. Installation cancelled.");
-            game.meta["modTitleId"] = mod.titleId;
+            game.meta["title"] = QFileInfo(rom.file).completeBaseName();
+            stageMod(game,rom.mod,title);
         }
     } else verified(game.romPath(),rom.data);
     copyArtwork(game,cover,"cover");

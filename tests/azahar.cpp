@@ -620,20 +620,33 @@ static int preview(int argc, wchar_t** argv) {
             fs::u8path(game.at("revision").get<std::string>()) != revision.filename() ||
             fs::u8path(game.at("rom").get<std::string>()) != fixture.filename())
             throw std::runtime_error("Game changed. Refresh your library.");
-        data = storagePath(revision / "Data" / hash);
+        auto variantRoot = entry;
+        const auto variant = game.value("variant",std::string{});
+        if (!variant.empty()) {
+            if (variant.size()!=8 || variant.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+                !game.contains("modTitleId"))
+                throw std::runtime_error("Invalid mod storage key.");
+            variantRoot = entry / "M" / variant;
+            for (const auto& path : {entry/"M",variantRoot}) {
+                const auto flags=GetFileAttributesW(storagePath(path).c_str());
+                if (flags==INVALID_FILE_ATTRIBUTES || (flags & FILE_ATTRIBUTE_REPARSE_POINT))
+                    throw std::runtime_error("Missing or linked mod storage.");
+            }
+        }
+        data = storagePath((variant.empty() ? revision : variantRoot) / "Data" / hash);
         profile = requested ? requested : Save::selected(data);
         host.title = game.at("title").get<std::string>() + " - 3DS";
         if (profile!=1) host.title += " - Profile "+std::to_string(profile);
         // Keep the deep NAND hierarchy close to the managed entry root.
         // The entire entry moves together on removal and restore.
-        host.azaharRoot = profile==1 ? entry : entry / ("P"+std::to_string(profile));
+        host.azaharRoot = profile==1 ? variantRoot : variantRoot / ("P"+std::to_string(profile));
         for (const auto& path : {host.azaharRoot,host.azaharRoot / "Azahar"}) {
             const auto attributes = GetFileAttributesW(storagePath(path).c_str());
             if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
                 throw std::runtime_error("Unsupported linked Azahar folder.");
         }
         if (game.contains("modTitleId"))
-            prepareMod(entry,host.azaharRoot,game.at("modTitleId").get<std::string>());
+            prepareMod(variantRoot,host.azaharRoot,game.at("modTitleId").get<std::string>());
     } else if (_wgetenv(L"ROMGARDEN_READY")) {
         throw std::runtime_error("Import a managed 3DS game first.");
     }
