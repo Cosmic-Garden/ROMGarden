@@ -12,7 +12,8 @@ Open ROMGarden.exe and choose Import (+) to copy a GB, GBC, GBA or DS game you o
 You can also place these games beside the applications and refresh with F5.
 If ROMGarden.3DS.exe is included, follow 3DS_SETUP.txt before importing a
 decrypted .3ds or .cci cartridge. For mods, select the imported cartridge,
-choose Install 3DS mod and select one extracted variant folder.
+choose Manage mods > Install 3DS mod and select one extracted variant folder.
+Choose Restore original to play the unmodified game with its own saves.
 Select a game and choose Play. No games or firmware are included.
 
 In the library, press F1 to preview themes. Apply saves the theme for the

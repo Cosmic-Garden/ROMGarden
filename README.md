@@ -10,6 +10,8 @@ Play Game Boy, Game Boy Color, Game Boy Advance and Nintendo DS games offline on
 
 Open settings with **F1** on the keyboard, the **DualSense touchpad**, or [both centre buttons](docs/USER_GUIDE.md#controllers-in-v122) on Xbox and Nintendo controllers.
 
+In the v1.3.1 development build, **Manage mods** switches between the original game and its mods on one 3DS card. The v1.3.0 download uses separate cards.
+
 ## Guides
 
 - [User guide](docs/USER_GUIDE.md) for controls, collections, patches, profiles, saves and play history

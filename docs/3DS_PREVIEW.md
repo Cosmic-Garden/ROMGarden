@@ -55,11 +55,16 @@ uses a separate profile for external files. ZIPs, CIA packages and game updates 
 
 ## Install a 3DS mod
 
-1. Extract the mod. Open the original cartridge's card and choose **Install 3DS mod**. Alternatively choose **Import → Install 3DS mod** and pick a decrypted .3ds or .cci file.
+1. Extract the mod. In v1.3.1, open the original cartridge's card and choose **Manage mods → Install 3DS mod**. Alternatively choose **Import → Install 3DS mod** and pick a decrypted .3ds or .cci file.
 2. Choose one variant folder containing `luma/titles/<title ID>`, or select the 16-digit title ID folder directly. The installer checks the cartridge ID and copies `romfs` and/or `code.ips`. Keep the files together. Do not apply code.ips directly to the cartridge.
-3. Name the new game, review the space needed, then confirm. The original stays intact. Launch the new card and check for a change documented by the mod author.
+3. Name the mod and confirm. The existing card now shows the mod. Choose Play and check for a change documented by the mod author.
 
-Use a trusted mod that matches your game revision. A matching ID alone cannot establish compatibility. Each installation uses a new cartridge copy and independent saves. Each additional profile copies the mod files on first use. Mods do not stack. To remove one, remove its separate game card.
+Use a trusted mod that matches your game revision. A matching ID alone cannot establish compatibility. The original and each mod have independent titles, artwork, saves, states and play history. Additional profiles copy the mod files on first use. Mods do not stack.
+
+- **Restore original** disables the current mod. Choose **Enable** beside a mod to switch back.
+- **Remove active mod** archives the mod and progress on this card. Restore it from the same menu. Archiving does not reclaim disk space.
+- Removing the whole card moves the original, mods and saves to the Recycle Bin together.
+- v1.3.0 standalone mod cards still work separately. They are never automatically merged. Do not reinstall a mod to recover old progress.
 
 | Action | Keyboard or mouse | Controller |
 | --- | --- | --- |

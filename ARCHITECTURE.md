@@ -164,8 +164,9 @@ From v1.1.0 the [launcher](LICENSE.txt) keeps its noncommercial terms. The [Play
 | v1.1.0 | Offline Nintendo DS gameplay with the melonDS DS 1.4.0 Libretro core. |
 | v1.2.0 | Per-game DS layouts, screen swap, simulated microphone, Action Replay and patch support. |
 | v1.3.0 | Package offline 3DS playback using a modified Azahar Libretro core. Provision replacement data locally, outside the ZIP. Install extracted, title-matched LayeredFS mods as independent entries. Each profile has its own overlay and saves. |
+| v1.3.1 | Share a managed 3DS cartridge between variants. The original keeps its existing storage. Each mod uses M/key for Azahar storage and Data/hash. Switch the title, artwork and save root together through game.json under the game lock. |
 
-The 3DS probe is excluded from normal builds and packaging. Its adapter passes
+The final 3DS package adds the standalone Player and offline core after the base build. Its adapter passes
 a full path to the core and requests OpenGL 4.3 with an isolated framebuffer.
 Software XRGB8888 remains available if the graphics context cannot be created.
 Both paths split the native stacked frame into stacked, side by side,
